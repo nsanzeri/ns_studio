@@ -517,6 +517,9 @@ if (!empty($stats['fresh'])) {
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 1rem;
         }
+        .trust-strip.social-metrics {
+            grid-template-columns: repeat(4, minmax(0, 1fr));
+        }
         .trust-card,
         .feature-proof-card {
             border-radius: 22px;
@@ -657,6 +660,7 @@ if (!empty($stats['fresh'])) {
         @media (max-width: 900px) {
             .proof-grid,
             .trust-strip,
+            .trust-strip.social-metrics,
             .quote-feature-grid,
             .reputation-box {
                 grid-template-columns: 1fr;
@@ -850,7 +854,7 @@ if (!empty($stats['fresh'])) {
             <h2 id="audience-reach">Social reach for your next show</h2>
             <p>Nick promotes upcoming shows on social media and shares live performance clips so fans can get a feel for the show before they come out.</p>
 
-            <div class="trust-strip">
+            <div class="trust-strip social-metrics">
                 <div class="trust-card">
                     <span class="proof-number">5.1M</span>
                     <span class="proof-label">Organic views</span>
@@ -863,9 +867,13 @@ if (!empty($stats['fresh'])) {
                     <span class="proof-number">92.6K</span>
                     <span class="proof-label">Content interactions</span>
                 </div>
+                <div class="trust-card">
+                    <span class="proof-number">37.1K</span>
+                    <span class="proof-label">Social media followers and counting</span>
+                </div>
             </div>
 
-            <p class="proof-note">Nick Sanzeri Music &middot; Facebook Insights &middot; January 1&ndash;November 30, 2026</p>
+            <p class="proof-note">Views, viewers, and interactions from Nick Sanzeri Music Facebook Insights &middot; January 1&ndash;November 30, 2026</p>
         </div>
     </section>
 

@@ -830,6 +830,9 @@ if (!empty($stats['fresh'])) {
             <div class="about-proof-copy">
                 <h2>The proof is in the repeat bookings, packed rooms, and rave reviews.</h2>
                 <p>
+                    Career highlights include opening for <strong>Michael McDonald</strong> and performing at <strong>United Center pre-show parties</strong> for <strong>Rush</strong> (two shows) and <strong>Journey</strong> (one show), with another pre-show party booked for <strong>Def Leppard</strong>. Nick brings that same energy, preparation, and personal attention to every event he plays.
+                </p>
+                <p>
                     Nick is the performer people call when they want live music with energy, polish, personality, and zero drama. His calendar tells the story better than a resume ever could: private events, weddings, clubs, restaurants, casinos, corporate functions, and community events where the job is simple but demanding — make people happy and keep the night moving.
                 </p>
                 <p>

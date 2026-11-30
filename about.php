@@ -845,6 +845,30 @@ if (!empty($stats['fresh'])) {
         </div>
     </section>
 
+    <section class="section" aria-labelledby="audience-reach">
+        <div class="container">
+            <h2 id="audience-reach">Social reach for your next show</h2>
+            <p>Nick promotes upcoming shows on social media and shares live performance clips so fans can get a feel for the show before they come out.</p>
+
+            <div class="trust-strip">
+                <div class="trust-card">
+                    <span class="proof-number">5.1M</span>
+                    <span class="proof-label">Organic views</span>
+                </div>
+                <div class="trust-card">
+                    <span class="proof-number">1.67M</span>
+                    <span class="proof-label">Viewers</span>
+                </div>
+                <div class="trust-card">
+                    <span class="proof-number">92.6K</span>
+                    <span class="proof-label">Content interactions</span>
+                </div>
+            </div>
+
+            <p class="proof-note">Nick Sanzeri Music &middot; Facebook Insights &middot; January 1&ndash;November 30, 2026</p>
+        </div>
+    </section>
+
     <section class="section section-dark">
         <div class="container">
             <div class="quote-feature-grid">

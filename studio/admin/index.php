@@ -6,6 +6,70 @@ declare(strict_types=1);
 require_once __DIR__ . '/../_private/_core/bootstrap.php';
 require_once __DIR__ . '/../_private/_core/tool_usage.php';
 
+require_once __DIR__ . '/../_private/_core/tool_access.php';
+
+// Resolve only the accounts on the current page, independently of activity filters.
+function admin_usage_accounts(PDO $pdo, array $rows): array {
+    $ids = array_values(array_unique(array_filter(array_map('intval', array_column($rows, 'account_id')))));
+    if (!$ids) return [];
+    $accounts = [];
+    $plans = [];
+    $slugs = rss_tools_product_slugs();
+    $marks = implode(',', array_fill(0, count($slugs), '?'));
+    $users = implode(',', $ids);
+    try {
+        // Match rss_current_tools_access_state: subscriptions take precedence.
+        if (rss_table_exists($pdo, 'user_subscriptions') && rss_table_exists($pdo, 'subscription_plans')) {
+            foreach (q($pdo, "SELECT us.user_id, MAX(CASE WHEN us.status='active' THEN 2 ELSE 1 END) AS tier
+                FROM user_subscriptions us JOIN subscription_plans sp ON sp.id=us.subscription_plan_id
+                WHERE us.user_id IN ($users) AND us.status IN ('active','trialing')
+                  AND (us.current_period_end IS NULL OR us.current_period_end > NOW())
+                  AND sp.slug IN ($marks) AND sp.is_active=1 GROUP BY us.user_id", $slugs) as $r) {
+                $plans[$r['user_id']] = (int)$r['tier'] === 2 ? 'Pro' : 'Pro trial';
+            }
+        }
+        if (rss_table_exists($pdo, 'entitlements') && rss_table_exists($pdo, 'products')) {
+            foreach (q($pdo, "SELECT e.user_id, e.source, e.expires_at
+                FROM entitlements e JOIN products p ON p.id=e.product_id
+                WHERE e.user_id IN ($users) AND e.status='active' AND p.slug IN ($marks)
+                  AND (e.expires_at IS NULL OR e.expires_at > NOW())
+                ORDER BY CASE WHEN e.source='subscription' THEN 1 WHEN e.source='purchase' THEN 2
+                    WHEN e.source='manual_grant' AND e.expires_at IS NULL THEN 3
+                    WHEN e.source='manual_grant' THEN 4 ELSE 5 END, e.created_at DESC", $slugs) as $r) {
+                $plans[$r['user_id']] ??= ($r['source'] === 'manual_grant' && $r['expires_at']) ? 'Pro trial' : 'Pro';
+            }
+        }
+        foreach ($ids as $id) {
+            $accounts[$id] = ['plan' => $plans[$id] ?? 'Free', 'gross' => isset($plans[$id]) ? 'Unavailable' : '—'];
+        }
+        if (!$plans) return $accounts;
+
+        // Same gross lifetime metric as the Set Maxx dashboard.
+        $pro = implode(',', array_map('intval', array_keys($plans)));
+        $totals = q($pdo, "SELECT user_id, SUM(cents) AS gross FROM (
+            SELECT gs.user_id, r.amount_cents AS cents
+            FROM setmaxx_requests r JOIN setmaxx_gig_sessions gs ON gs.id=r.gig_session_id
+            WHERE gs.user_id IN ($pro) AND r.amount_cents > 0 AND r.status <> 'canceled'
+              AND ((r.payment_method='stripe' AND r.stripe_payment_intent_id <> '') OR r.payment_method='venmo')
+            UNION ALL
+            SELECT user_id, amount_cents FROM setmaxx_general_tips
+            WHERE user_id IN ($pro) AND status='paid'
+        ) payments GROUP BY user_id");
+        $gross = array_column($totals, 'gross', 'user_id');
+        foreach ($plans as $id => $plan) {
+            $accounts[$id]['gross'] = '$' . number_format(($gross[$id] ?? 0) / 100, 2);
+        }
+    } catch (PDOException $e) {
+        error_log('Admin usage account lookup failed: ' . $e->getMessage());
+    }
+    return $accounts;
+}
+
+function admin_usage_cells(array $accounts, $id): void {
+    $account = $accounts[$id] ?? ['plan' => $id ? 'Unavailable' : '—', 'gross' => '—'];
+    echo '<td>' . h($account['plan']) . '</td><td>' . h($account['gross']) . '</td>';
+}
+
 function envv(string $k, $default = null) {
     if (function_exists('env')) {
         $v = env($k);
@@ -243,7 +307,7 @@ if ($toolUsageEnabled) {
     }
 
     $toolRows = q($pdo, "
-        SELECT tu.id, tu.created_at, tu.user_id, COALESCE(NULLIF(tu.user_email,''), u.email) AS user_email,
+        SELECT tu.id, tu.created_at, tu.user_id, u.id AS account_id, COALESCE(NULLIF(tu.user_email,''), u.email) AS user_email,
                tu.feature_key, tu.action_key,
                tu.calendar_count, tu.result_count, tu.status, tu.note, HEX(tu.ip) AS ip_hex
         FROM tool_usage_log tu
@@ -268,18 +332,23 @@ if ($toolUsageEnabled) {
     ", $pt);
 
     $toolUserSummary = q($pdo, "
-        SELECT COALESCE(NULLIF(tu.user_email,''), u.email, CONCAT('user#', tu.user_id), 'anonymous') AS who,
+        SELECT u.id AS account_id, COALESCE(NULLIF(tu.user_email,''), u.email, CONCAT('user#', tu.user_id), 'anonymous') AS who,
                COUNT(*) AS uses,
                COUNT(DISTINCT tu.feature_key) AS features_used,
                MAX(tu.created_at) AS last_seen
         FROM tool_usage_log tu
         LEFT JOIN users u ON u.id = tu.user_id
         WHERE $wt
-        GROUP BY who
+        GROUP BY who, u.id
         ORDER BY uses DESC, who ASC
         LIMIT 50
     ", $pt);
 
+    $accounts = admin_usage_accounts($pdo, match ($tab) {
+        'tools' => $toolRows,
+        'overview' => $toolUserSummary,
+        default => [],
+    });
     $loggedFeatureOptions = q($pdo, 'SELECT DISTINCT feature_key FROM tool_usage_log ORDER BY feature_key ASC');
     $featureKeys = array_values(array_unique(array_merge(
         $knownToolFeatures,
@@ -408,23 +477,25 @@ if ($toolUsageEnabled) {
 
     <div class="card">
       <h2 style="margin-top:0;">Top Users</h2>
+      <p class="muted">Lifetime gross includes Set Maxx requests and tips before fees, including recorded Venmo requests. Shown for Pro and Pro trial accounts across all dates.</p>
       <?php if (!$toolUsageEnabled): ?>
         <div class="muted">No tool usage data yet.</div>
       <?php else: ?>
       <table>
         <thead>
-          <tr><th>User</th><th>Total Uses</th><th>Features Used</th><th>Last Seen</th></tr>
+          <tr><th>User</th><th>Current plan</th><th>Lifetime gross</th><th>Total Uses</th><th>Features Used</th><th>Last Seen</th></tr>
         </thead>
         <tbody>
         <?php foreach ($toolUserSummary as $row): ?>
           <tr>
             <td><?= h($row['who']) ?></td>
+            <?php admin_usage_cells($accounts, $row['account_id']); ?>
             <td><?= h($row['uses']) ?></td>
             <td><?= h($row['features_used']) ?></td>
             <td><?= h($row['last_seen']) ?></td>
           </tr>
         <?php endforeach; ?>
-        <?php if (!$toolUserSummary): ?><tr><td colspan="4" class="muted">No rows yet.</td></tr><?php endif; ?>
+        <?php if (!$toolUserSummary): ?><tr><td colspan="6" class="muted">No rows yet.</td></tr><?php endif; ?>
         </tbody>
       </table>
       <?php endif; ?>
@@ -493,10 +564,11 @@ if ($toolUsageEnabled) {
   <?php if ($tab === 'tools'): ?>
     <div class="card">
       <h2 style="margin-top:0;">Tool Usage Events</h2>
+      <p class="muted">Lifetime gross includes Set Maxx requests and tips before fees, including recorded Venmo requests. Shown for Pro and Pro trial accounts across all dates.</p>
       <table>
         <thead>
           <tr>
-            <th>ID</th><th>When</th><th>User</th><th>Feature</th><th>Action</th><th>Status</th><th>Calendars</th><th>Results</th><th>IP</th><th>Note</th>
+            <th>ID</th><th>When</th><th>User</th><th>Current plan</th><th>Lifetime gross</th><th>Feature</th><th>Action</th><th>Status</th><th>Calendars</th><th>Results</th><th>IP</th><th>Note</th>
           </tr>
         </thead>
         <tbody>
@@ -505,6 +577,7 @@ if ($toolUsageEnabled) {
             <td><?= h($row['id']) ?></td>
             <td><?= h($row['created_at']) ?></td>
             <td><?= h($row['user_email'] ?: ($row['user_id'] ? 'user#' . $row['user_id'] : 'anonymous')) ?></td>
+            <?php admin_usage_cells($accounts, $row['account_id']); ?>
             <td><code><?= h($row['feature_key']) ?></code></td>
             <td><code><?= h($row['action_key']) ?></code></td>
             <td><code><?= h($row['status']) ?></code></td>
@@ -514,7 +587,7 @@ if ($toolUsageEnabled) {
             <td><?= h($row['note']) ?></td>
           </tr>
         <?php endforeach; ?>
-        <?php if (!$toolRows): ?><tr><td colspan="10" class="muted">No tool usage rows found.</td></tr><?php endif; ?>
+        <?php if (!$toolRows): ?><tr><td colspan="12" class="muted">No tool usage rows found.</td></tr><?php endif; ?>
         </tbody>
       </table>
     </div>

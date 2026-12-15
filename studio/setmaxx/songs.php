@@ -190,8 +190,13 @@ if ($tablesReady && is_post()) {
                 $messages[] = $added . ' song' . ($added === 1 ? '' : 's') . ' imported.';
                 if ($skipped > 0) $messages[] = $skipped . ' duplicate ' . ($skipped === 1 ? 'entry was' : 'entries were') . ' skipped.';
             } elseif ($action === 'save_catalog') {
-                $rows = $_POST['songs'] ?? [];
-                if (!is_array($rows)) throw new RuntimeException('No song updates were submitted.');
+                if (($_POST['catalog_complete'] ?? '') !== '1') {
+                    throw new RuntimeException('Incomplete catalog submission. No changes saved. Reload the catalog and try again.');
+                }
+                $rows = isset($_POST['catalog_json'])
+                    ? json_decode($_POST['catalog_json'], true, 8, JSON_THROW_ON_ERROR)
+                    : ($_POST['songs'] ?? []);
+                if (!is_array($rows)) throw new RuntimeException('Invalid catalog submission.');
 
                 $update = $pdo->prepare(
                     "UPDATE setmaxx_songs
@@ -201,11 +206,12 @@ if ($tablesReady && is_post()) {
                      WHERE id = ? AND user_id = ?"
                 );
                 $saved = 0;
+                $pdo->beginTransaction();
                 foreach ($rows as $songId => $row) {
-                    if (!is_array($row)) continue;
+                    if (!is_array($row)) throw new RuntimeException('Invalid catalog row.');
                     $songId = (int)$songId;
                     $title = setmaxx_clean_text($row['title'] ?? '');
-                    if ($songId <= 0 || $title === null) continue;
+                    if ($songId <= 0 || $title === null) throw new RuntimeException('Each song needs an ID and title.');
 
                     $difficulty = setmaxx_clean_text($row['vocal_difficulty'] ?? '', 12);
                     if (!in_array($difficulty, ['easy', 'medium', 'hard'], true)) $difficulty = null;
@@ -234,6 +240,7 @@ if ($tablesReady && is_post()) {
                     ]);
                     $saved++;
                 }
+                $pdo->commit();
                 $messages[] = $saved > 0
                     ? $saved . ' catalog ' . ($saved === 1 ? 'row' : 'rows') . ' saved.'
                     : 'No catalog changes to save.';
@@ -257,7 +264,10 @@ if ($tablesReady && is_post()) {
                 $stmt->execute([$userId, $title, $artist]);
                 $messages[] = 'Song added to your Set Maxx catalog.';
             }
-        } catch (Throwable $e) { $errors[] = $e->getMessage(); }
+        } catch (Throwable $e) {
+            if ($action === 'save_catalog' && $pdo->inTransaction()) $pdo->rollBack();
+            $errors[] = $e->getMessage();
+        }
     }
 }
 
@@ -380,6 +390,7 @@ setmaxx_page_head('Set Maxx | Song Catalog');
             <col class="setmaxx-col-check">
             <col class="setmaxx-col-title">
             <col class="setmaxx-col-artist">
+            <col class="setmaxx-col-length">
             <col class="setmaxx-col-lyrics">
             <col class="setmaxx-col-money">
             <col class="setmaxx-col-check">
@@ -387,7 +398,6 @@ setmaxx_page_head('Set Maxx | Song Catalog');
             <col class="setmaxx-col-year">
             <col class="setmaxx-col-genre">
             <col class="setmaxx-col-genre">
-            <col class="setmaxx-col-length">
             <col class="setmaxx-col-key">
             <col class="setmaxx-col-tempo">
             <col class="setmaxx-col-check">
@@ -395,20 +405,20 @@ setmaxx_page_head('Set Maxx | Song Catalog');
           <thead>
             <tr>
               <th><input type="checkbox" id="setmaxxSelectAll" aria-label="Select all songs"></th>
-              <th>Active</th>
-              <th>Title</th>
-              <th>Artist</th>
+              <th><button type="button">Active</button></th>
+              <th><button type="button">Title</button></th>
+              <th><button type="button">Artist</button></th>
+              <th><button type="button">Length</button></th>
               <th>Lyrics</th>
-              <th>Min $</th>
-              <th>Opener</th>
-              <th>Vocal</th>
-              <th>Year</th>
-              <th>Source genre</th>
-              <th>Broad genre</th>
-              <th>Length</th>
-              <th>Key</th>
-              <th>Tempo</th>
-              <th>Instr.</th>
+              <th><button type="button">Min $</button></th>
+              <th><button type="button">Opener</button></th>
+              <th><button type="button">Vocal</button></th>
+              <th><button type="button">Year</button></th>
+              <th><button type="button">Source genre</button></th>
+              <th><button type="button">Broad genre</button></th>
+              <th><button type="button">Key</button></th>
+              <th><button type="button">Tempo</button></th>
+              <th><button type="button">Instr.</button></th>
             </tr>
           </thead>
           <tbody>
@@ -421,11 +431,11 @@ setmaxx_page_head('Set Maxx | Song Catalog');
               <tr class="setmaxx-song-row" data-song-id="<?= $id ?>" data-letter="<?= e($letter) ?>" data-title="<?= e(strtolower((string)$song['title'])) ?>" data-artist="<?= e(strtolower((string)($song['artist'] ?: $song['title']))) ?>" data-title-letter="<?= e($letter) ?>" data-artist-letter="<?= e(preg_match('/[A-Z]/', strtoupper(substr(trim((string)($song['artist'] ?: $song['title'])), 0, 1))) ? strtoupper(substr(trim((string)($song['artist'] ?: $song['title'])), 0, 1)) : '#') ?>">
                 <td>
                   <input class="js-row-select" type="checkbox" name="selected_song_ids[]" value="<?= $id ?>" aria-label="Select <?= e($song['title']) ?>">
-                  <input class="js-row-dirty" type="hidden" name="dirty_song_ids[]" value="" disabled>
                 </td>
                 <td><input type="hidden" name="songs[<?= $id ?>][is_active]" value="0"><input type="checkbox" name="songs[<?= $id ?>][is_active]" value="1" <?= !empty($song['is_active']) ? 'checked' : '' ?>></td>
                 <td><input class="setmaxx-grid-input js-title" name="songs[<?= $id ?>][title]" value="<?= e($song['title']) ?>" required></td>
                 <td><input class="setmaxx-grid-input js-artist" name="songs[<?= $id ?>][artist]" value="<?= e((string)$song['artist']) ?>"></td>
+                <td><input class="setmaxx-grid-input setmaxx-grid-input-compact js-length" name="songs[<?= $id ?>][track_length]" aria-label="Song length in minutes and seconds" placeholder="m:ss" value="<?= e(setmaxx_seconds_to_length((int)($song['track_length_seconds'] ?? 0))) ?>"></td>
                 <td>
                   <div class="setmaxx-link-stack">
                     <a class="setmaxx-mini-link" href="<?= e(setmaxx_lyrics_url((string)$song['title'], (string)$song['artist'])) ?>" target="_blank" rel="noopener">Lyrics</a>
@@ -445,7 +455,6 @@ setmaxx_page_head('Set Maxx | Song Catalog');
                 <td><input class="setmaxx-grid-input setmaxx-grid-input-compact js-year" name="songs[<?= $id ?>][release_year]" type="number" min="1800" max="<?= (int)date('Y') + 1 ?>" value="<?= e((string)$song['release_year']) ?>"></td>
                 <td><input class="setmaxx-grid-input js-genre" name="songs[<?= $id ?>][genre]" value="<?= e((string)$song['genre']) ?>"></td>
                 <td><input class="setmaxx-grid-input" name="songs[<?= $id ?>][broad_genre]" placeholder="Pop, Rock, Rap" value="<?= e((string)$song['broad_genre']) ?>"></td>
-                <td><input class="setmaxx-grid-input setmaxx-grid-input-compact js-length" name="songs[<?= $id ?>][track_length]" placeholder="3:45" value="<?= e(setmaxx_seconds_to_length((int)($song['track_length_seconds'] ?? 0))) ?>"></td>
                 <td><input class="setmaxx-grid-input setmaxx-grid-input-compact" name="songs[<?= $id ?>][song_key]" value="<?= e((string)$song['song_key']) ?>"></td>
                 <td><input class="setmaxx-grid-input setmaxx-grid-input-compact" name="songs[<?= $id ?>][tempo_bpm]" type="number" min="1" max="400" value="<?= e((string)$song['tempo_bpm']) ?>"></td>
                 <td>
@@ -461,6 +470,8 @@ setmaxx_page_head('Set Maxx | Song Catalog');
         </table>
       </div>
     <?php endif; ?>
+    <input type="hidden" name="catalog_json" disabled>
+    <input type="hidden" name="catalog_complete" value="1">
   </form>
   <dialog class="setmaxx-dialog" id="setmaxxImportHelpDialog" aria-labelledby="setmaxxImportHelpTitle">
     <div class="setmaxx-dialog-inner">
@@ -549,12 +560,16 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
   .setmaxx-col-vocal { width:88px; }
   .setmaxx-col-year { width:76px; }
   .setmaxx-col-genre { width:112px; }
-  .setmaxx-col-length { width:76px; }
+  .setmaxx-col-length { width:90px; }
   .setmaxx-col-key { width:66px; }
   .setmaxx-col-tempo { width:76px; }
   .setmaxx-song-table th,
   .setmaxx-song-table td { padding:.55rem; border-bottom:1px solid rgba(255,255,255,.07); vertical-align:top; }
   .setmaxx-song-table th { position:sticky; top:0; z-index:1; background:#151323; color:rgba(255,255,255,.78); font-size:.78rem; text-align:left; font-weight:600; }
+  .setmaxx-song-table th button { background:none; border:0; padding:0; font:inherit; color:inherit; cursor:pointer; text-align:left; }
+  .setmaxx-song-table th button:hover { color:white; text-decoration:underline; }
+  .setmaxx-song-table th[aria-sort] button::after { content:" ↑"; }
+  .setmaxx-song-table th[aria-sort="descending"] button::after { content:" ↓"; }
   .setmaxx-song-table tbody tr:nth-child(even) { background:rgba(255,255,255,.025); }
   .setmaxx-grid-input { width:100%; min-width:0; padding:.55rem .6rem; border-radius:10px; border:1px solid rgba(255,255,255,.1); background:rgba(255,255,255,.05); color:#fff; font:inherit; font-size:.88rem; }
   .setmaxx-grid-input-compact { padding-left:.5rem; padding-right:.5rem; }
@@ -648,11 +663,6 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
   }
 
   function setRowEditing(row, enabled) {
-    const dirty = row.querySelector('.js-row-dirty');
-    if (dirty) {
-      dirty.disabled = !enabled;
-      dirty.value = enabled ? (row.getAttribute('data-song-id') || '') : '';
-    }
     row.classList.toggle('is-dirty', enabled);
   }
 
@@ -702,12 +712,25 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
     catalogForm.addEventListener('submit', function(event) {
       const submitter = event.submitter;
       const action = submitter && submitter.name === 'action' ? submitter.value : 'save_catalog';
+      // One POST field avoids PHP's max_input_vars limit on large edits.
+      const saving = action === 'save_catalog';
+      const changes = {};
       table.querySelectorAll('.setmaxx-song-row').forEach(function(row) {
-        const shouldSubmit = action === 'save_catalog' ? row.classList.contains('is-dirty') : false;
+        const values = saving && row.classList.contains('is-dirty') ? {} : null;
         rowEditableFields(row).forEach(function(field) {
-          field.disabled = !shouldSubmit;
+          // Hidden zero values precede checkbox overrides in the form.
+          if (values && (field.type !== 'checkbox' || field.checked)) {
+            const key = field.name.slice(field.name.lastIndexOf('[') + 1, -1);
+            values[key] = field.value;
+          }
+          field.disabled = true;
         });
+        if (values) changes[row.dataset.songId] = values;
+        row.querySelector('.js-row-select').disabled = saving;
       });
+      const payload = catalogForm.elements.namedItem('catalog_json');
+      payload.disabled = !saving;
+      payload.value = JSON.stringify(changes);
     });
   }
 
@@ -929,13 +952,35 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
     });
   }
 
+  const headers = Array.from(table.querySelectorAll('thead button'));
+  let sortedHeader = headers.find(header => header.textContent === 'Title');
+  let descending = false;
+  const collator = new Intl.Collator(undefined, {numeric:true, sensitivity:'base'});
+
+  function sortValue(cell) {
+    const field = cell.querySelector('input:not([type="hidden"]), select');
+    if (field.type === 'checkbox') return Number(field.checked);
+    const value = field.value.trim();
+    if (!value) return '';
+    if (field.classList.contains('js-length')) {
+      return value.split(':').reduce((total, part) => total * 60 + Number(part), 0);
+    }
+    if (field.tagName === 'SELECT') return field.selectedIndex;
+    return field.type === 'number' ? Number(value) : value;
+  }
+
   function sortRows() {
     const tbody = table.querySelector('tbody');
     const rows = Array.from(table.querySelectorAll('.setmaxx-song-row'));
+    headers.forEach(header => header.parentElement.removeAttribute('aria-sort'));
+    const column = sortedHeader.parentElement;
+    column.setAttribute('aria-sort', descending ? 'descending' : 'ascending');
+    const values = new Map(rows.map(row => [row, sortValue(row.cells[column.cellIndex])]));
     rows.sort(function(a, b) {
-      const aValue = a.getAttribute('data-' + currentSort) || '';
-      const bValue = b.getAttribute('data-' + currentSort) || '';
-      return aValue.localeCompare(bValue);
+      const x = values.get(a), y = values.get(b);
+      if (x === '' || y === '') return Number(x === '') - Number(y === '');
+      const order = typeof x === 'number' ? x - y : collator.compare(x, y);
+      return descending ? -order : order;
     });
     rows.forEach(function(row) { tbody.appendChild(row); });
   }
@@ -990,8 +1035,24 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
     });
   });
 
+  headers.forEach(function(header) {
+    header.addEventListener('click', function() {
+      descending = sortedHeader === header && !descending;
+      sortedHeader = header;
+      sortButtons.forEach(item => item.classList.toggle('active', item.textContent === header.textContent));
+      const key = header.textContent.toLowerCase();
+      if (key === 'title' || key === 'artist') {
+        if (currentSort !== key) currentLetter = 'all';
+        currentSort = key;
+      }
+      applyCatalogView();
+    });
+  });
+
   sortButtons.forEach(function(sortButton) {
     sortButton.addEventListener('click', function() {
+      sortedHeader = headers.find(header => header.textContent === sortButton.textContent);
+      descending = false;
       currentSort = sortButton.getAttribute('data-sort') || 'title';
       sortButtons.forEach(function(item) { item.classList.toggle('active', item === sortButton); });
       currentLetter = 'all';

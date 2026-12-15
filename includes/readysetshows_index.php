@@ -74,11 +74,42 @@ $screens = [
         .rss-preview { margin:0; min-width:0; padding:1rem; background:#141622; border:1px solid var(--rss-border); border-radius:16px; box-shadow:0 24px 80px rgba(0,0,0,.28); }
         .rss-preview-label { display:flex; justify-content:space-between; gap:.5rem; margin-bottom:.85rem; font-size:.78rem; color:var(--rss-muted); }
         .rss-preview-label strong { color:#fff; }
-        .rss-preview-window { max-height:500px; overflow:auto; border-radius:9px; border:1px solid var(--rss-border); scrollbar-width:thin; }
-        .rss-preview-window img { width:100%; height:auto; display:block; }
+        .rss-preview-window { container-type:inline-size; overflow:hidden; border-radius:9px; border:1px solid var(--rss-border); }
+        .rss-request-demo { position:relative; width:100%; aspect-ratio:1156/1350; overflow:hidden; background:#25203f; color:#f6f4ff; font-family:'Poppins',sans-serif; font-size:1.384cqw; line-height:1.4; text-align:left; }
+        .rss-request-demo * { box-sizing:border-box; }
+        .rss-demo-card { margin:1.125em 1.5em 0; padding:1.375em; border:1px solid rgba(255,255,255,.1); border-radius:1.625em; background:rgba(255,255,255,.05); }
+        .rss-demo-identity { display:flex; align-items:center; gap:.85em; }
+        .rss-demo-avatar { width:4.125em; height:4.125em; padding:.35em 1em; border:1px solid rgba(255,255,255,.12); border-radius:1em; background:rgba(255,255,255,.06); }
+        .rss-demo-avatar img { width:100%; height:100%; object-fit:cover; border-radius:.2em; }
+        .rss-demo-badge { background:#44366f; padding:.3em .7em; border-radius:2em; font-weight:700; line-height:1.1; }
+        .rss-demo-badge strong { font-size:1.2em; }
+        .rss-demo-event { margin:.45em 0; font-size:1.2em; color:#c7c4e6; }
+        .rss-demo-event strong { color:#fff; }
+        .rss-demo-links { display:flex; gap:.4em; margin-bottom:.8em; }
+        .rss-demo-links>span { display:grid; place-items:center; width:2.15em; height:2.15em; border:1px solid rgba(255,255,255,.15); border-radius:50%; background:rgba(255,255,255,.03); }
+        .rss-demo-links svg { width:1.2em; height:1.2em; fill:none; stroke:currentColor; stroke-width:1.5; }
+        .rss-demo-filter { display:flex; flex-wrap:wrap; align-items:center; gap:.4em; padding:.65em; margin-bottom:.85em; border-radius:1em; background:#0c0a19; }
+        .rss-demo-search { width:15.7em; padding:.45em .85em; border:1px solid rgba(255,255,255,.14); border-radius:.7em; color:#9592a9; background:rgba(255,255,255,.055); }
+        .rss-demo-filter b { font-size:.75em; color:#bdb9d1; margin:0 .2em; }
+        .rss-demo-key { display:inline-flex; align-items:center; justify-content:center; min-width:2.5em; height:2.5em; padding:0 .7em; border:1px solid rgba(255,255,255,.14); border-radius:.7em; background:rgba(255,255,255,.04); font-size:.8em; }
+        .rss-demo-key.selected { background:#30234f; border-color:#6951aa; }
+        .rss-demo-key.muted { opacity:.35; }
+        .rss-demo-sort { margin-left:auto; display:flex; align-items:center; gap:.4em; }
+        .rss-demo-songs { display:grid; gap:.45em; }
+        .rss-demo-song { overflow:hidden; border:1px solid rgba(255,255,255,.09); border-radius:1em; background:rgba(255,255,255,.025); }
+        .rss-demo-song-heading { display:flex; align-items:center; justify-content:space-between; padding:.65em .8em; color:#c9c6e7; min-height:4.1em; }
+        .rss-demo-song-heading strong { color:#fff; font-weight:700; }
+        .rss-demo-request { display:flex; gap:.5em; align-items:center; padding:.75em .8em; border-top:1px solid rgba(255,255,255,.08); }
+        .rss-demo-amounts { display:flex; flex-wrap:wrap; gap:.35em; width:11.9em; flex-shrink:0; }
+        .rss-demo-amounts span { padding:.45em .65em; border:1px solid rgba(255,255,255,.15); border-radius:2em; font-weight:700; background:rgba(255,255,255,.035); }
+        .rss-demo-amounts .active { background:linear-gradient(135deg,#ffe779,#d5ae2e); color:#111; }
+        .rss-demo-field { flex:1; min-width:0; padding:.6em; border:1px solid rgba(255,255,255,.12); border-radius:.7em; background:rgba(255,255,255,.05); font-size:.9em; }
+        .rss-demo-field.placeholder { flex:1.2; color:#a5a0bf; white-space:nowrap; }
+        .rss-demo-payment { padding:.6em .95em; border:1px solid #a29ab7; border-radius:2em; font-size:.875em; letter-spacing:.1em; text-transform:uppercase; white-space:nowrap; }
+        .rss-demo-payment.card { background:linear-gradient(135deg,#ffe779,#d5ae2e); color:#111; border-color:transparent; }
+        .rss-demo-actions { position:absolute; bottom:.65em; left:13.4%; right:12.3%; display:flex; align-items:center; justify-content:center; gap:.4em; padding:.45em; border-radius:1em; background:#0c0b18; }
+        .rss-demo-actions span { padding:.5em .75em; border:1px solid rgba(255,255,255,.15); border-radius:2em; background:rgba(255,255,255,.055); font-size:.86em; font-weight:600; white-space:nowrap; }
         .rss-preview figcaption { font-size:.76rem; line-height:1.6; color:var(--rss-muted); margin-top:.8rem; }
-        .rss-founder { padding:1.25rem 0; color:var(--rss-muted); text-align:center; font-size:.88rem; border-bottom:1px solid var(--rss-border); }
-        .rss-founder p { margin:0; } .rss-founder strong { color:#fff; }
         .rss-section { padding:clamp(3rem,6vw,5rem) 0; }
         .rss-section-head { max-width:680px; margin-bottom:2rem; }
         .rss-section h2,.rss-final-cta h2 { font-family:'Poppins',system-ui,sans-serif; font-size:clamp(1.8rem,3vw,2.6rem); line-height:1.2; letter-spacing:-.025em; margin:0 0 .9rem; }
@@ -104,7 +135,7 @@ $screens = [
         .rss-footer-inner,.rss-footer-links { display:flex; justify-content:space-between; flex-wrap:wrap; gap:1rem; }
         a:focus-visible { outline:3px solid #ffd66f; outline-offset:5px; }
         @media(max-width:980px) { .rss-hero-grid { gap:1.5rem; } .rss-module-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
-        @media(max-width:760px) { .rss-hero-grid,.rss-plan-grid,.rss-step-grid { grid-template-columns:1fr; } .rss-hero-grid { gap:2rem; } .rss-nav .rss-hire-link { display:none; } .rss-preview { max-width:580px; width:100%; } .rss-preview-window { max-height:390px; } }
+        @media(max-width:760px) { .rss-hero-grid,.rss-plan-grid,.rss-step-grid { grid-template-columns:1fr; } .rss-hero-grid { gap:2rem; } .rss-nav .rss-hire-link { display:none; } .rss-preview { max-width:580px; width:100%; } }
         @media(max-width:420px) { .rss-brand-name { font-size:.83rem; } .rss-brand-mark { width:22px; height:22px; } .rss-brand { gap:.45rem; } .rss-nav { gap:.65rem; } .rss-nav a { font-size:.75rem; } .rss-nav-login { padding:.5rem; } .rss-header-inner { gap:.5rem; min-height:66px; } .rss-hero h1 { font-size:2.2rem; } .rss-module-grid { grid-template-columns:1fr; } .rss-primary { width:100%; } }
         @media(prefers-reduced-motion:reduce) { html { scroll-behavior:auto; } }
     </style>
@@ -148,15 +179,14 @@ $screens = [
                     <p class="rss-plan-note">Free accounts include song catalogs, setlist planning, calendar, and finance tools. <strong>Live requests and payments require Pro ($10/month).</strong> <a href="#plans">See what&rsquo;s included</a>.</p>
                 </div>
                 <figure class="rss-preview">
-                    <div class="rss-preview-label"><strong>Your audience&rsquo;s view</strong><span>Actual product screen</span></div>
-                    <div class="rss-preview-window" tabindex="0" role="region" aria-label="Scrollable example of the live request page">
-                        <img src="<?= htmlspecialchars($screens['public'], ENT_QUOTES, 'UTF-8') ?>" width="1139" height="1213" fetchpriority="high" alt="Ready Set Shows audience page showing Nick Sanzeri's song catalog, tip options, and request buttons for card and Venmo payments.">
+                    <div class="rss-preview-label"><strong>Your audience&rsquo;s view</strong><span>Example request page</span></div>
+                    <div class="rss-preview-window">
+                        <?php include __DIR__ . '/rss_request_preview.php'; ?>
                     </div>
-                    <figcaption>Fans choose from your catalog and request from their phones. Live request pages are included with Pro.</figcaption>
+                    <figcaption>Requests, tips, merch, reviews, and mailing list signup&mdash;all from one audience page. Live request pages are included with Pro.</figcaption>
                 </figure>
             </div>
         </section>
-        <div class="rss-founder"><div class="container"><p><strong>Built by a working musician.</strong> Nick Sanzeri created Ready Set Shows for the work that happens before, during, and after a gig.</p></div></div>
         <section class="rss-section" id="how-it-works" aria-labelledby="rss-how-heading">
             <div class="container">
                 <div class="rss-section-head"><span class="rss-eyebrow">From your catalog to the crowd</span><h2 id="rss-how-heading">Your songs. Their requests. Your call.</h2><p>Start by building your song catalog for free. Add Pro when you&rsquo;re ready to take requests at a show.</p></div>

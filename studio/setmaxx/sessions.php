@@ -365,7 +365,7 @@ setmaxx_page_head('Set Maxx | Show Setup');
           <input class="setmaxx-input" id="request_badge_3_dollars" name="request_badge_3_dollars" type="number" min="1" max="100" step="1" value="<?= e((string)((int)($publicProfile['request_badge_3_dollars'] ?? 20))) ?>">
         </div>
       </div>
-      <p class="setmaxx-help">Shows three quick-pick amounts plus Other. Set free/person to 0 to remove the no-tip option.</p>
+      <p class="setmaxx-help">Lowest paid of 0 means a $1 minimum for tips and paid requests. Set Free/person to 0 to remove the no-tip option.</p>
       <div class="setmaxx-actions"><button class="btn btn-primary" type="submit" <?= $isProUser ? '' : 'disabled' ?>>Save public settings</button></div>
     </form>
   </div>
@@ -456,7 +456,7 @@ setmaxx_page_head('Set Maxx | Show Setup');
       </div>
       <ul class="setmaxx-format-list">
         <li>Review, booking, and Venmo links appear on the public page when they are saved.</li>
-        <li>Lowest paid is the smallest amount accepted for a paid song request. Use 0 if you want free requests to be possible.</li>
+        <li>Lowest paid sets the minimum for tips and paid requests. Set it to 0 for a $1 minimum. A higher song minimum applies to paid requests for that song.</li>
         <li>Free/person controls how many no-tip song requests one visitor can send before the no-tip option disappears. Set it to 0 to remove no-tip requests entirely.</li>
         <li>Badge 1, Badge 2, and Badge 3 are the quick-pick amounts fans see on each song. The public page also shows Other for custom paid amounts.</li>
         <li>Visitors are tracked with an anonymous identifier, so blank names still show as a guest ID on the request dashboard.</li>

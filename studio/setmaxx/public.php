@@ -17,8 +17,7 @@ $availableLetters = [];
 $songCount = 0;
 $publicProfile = setmaxx_public_default_profile();
 $publicHostName = 'the artist';
-$sessionMinimumDollars = 10;
-$priceStepDollars = 1;
+$tipMinimumDollars = 10;
 $venmoHandle = '';
 $venmoAvailable = false;
 $cardPaymentsAvailable = false;
@@ -404,7 +403,7 @@ function setmaxx_public_price_options(int $minimumDollars, int $stepDollars, int
 }
 
 function setmaxx_public_request_badge_amounts(int $minimumDollars, array $configuredAmounts): array {
-    $minimumDollars = max(5, min(100, $minimumDollars));
+    $minimumDollars = max(1, min(100, $minimumDollars));
     $options = [];
 
     foreach ($configuredAmounts as $amount) {
@@ -422,7 +421,7 @@ function setmaxx_public_request_badge_amounts(int $minimumDollars, array $config
 }
 
 function setmaxx_public_tip_badge_amounts(int $minimumDollars): array {
-    $minimumDollars = max(5, min(100, $minimumDollars));
+    $minimumDollars = max(1, min(100, $minimumDollars));
     $options = [];
 
     foreach ([10, 20] as $amount) {
@@ -441,7 +440,7 @@ function setmaxx_public_tip_badge_amounts(int $minimumDollars): array {
 }
 
 function setmaxx_public_default_tip_amount(int $minimumDollars): int {
-    $minimumDollars = max(5, min(100, $minimumDollars));
+    $minimumDollars = max(1, min(100, $minimumDollars));
     return 20 >= $minimumDollars ? 20 : $minimumDollars;
 }
 
@@ -606,9 +605,7 @@ if ($tablesReady && $publicUserId > 0) {
         $messages[] = 'Payment received. Your request is being sent to ' . $publicHostName . '.';
     }
 
-    $sessionMinimumDollars = max(0, min(100, (int)($publicProfile['minimum_tip_dollars'] ?? 10)));
-    $priceStepDollars = (int)($publicProfile['price_step_dollars'] ?? 1);
-    if (!in_array($priceStepDollars, [1, 5, 10], true)) $priceStepDollars = 1;
+    $tipMinimumDollars = max(1, min(100, (int)($publicProfile['minimum_tip_dollars'] ?? 10)));
     $freeRequestLimit = max(0, min(25, (int)($publicProfile['free_request_limit'] ?? 2)));
     $requestBadgeDollars = [
         max(1, min(100, (int)($publicProfile['request_badge_1_dollars'] ?? 5))),
@@ -735,7 +732,6 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
             $tipperName = trim((string)($_POST['tipper_name'] ?? ''));
             $tipNote = trim((string)($_POST['tip_note'] ?? ''));
             $paymentMethod = (string)($_POST['payment_method'] ?? 'stripe');
-            $tipMinimumDollars = max(5, (int)($publicProfile['minimum_tip_dollars'] ?? 5));
             if ($tipDollars < $tipMinimumDollars || $tipDollars > 100) {
                 $errors[] = 'Choose a tip amount from $' . $tipMinimumDollars . ' to $100.';
             } elseif ($paymentMethod === 'venmo' && !$venmoAvailable) {
@@ -845,12 +841,12 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
         $songStmt->execute([$songId, (int)$session['id']]);
         $song = $songStmt->fetch(PDO::FETCH_ASSOC) ?: null;
         $songMinimumDollars = $song ? (int)ceil(((int)$song['tip_amount_cents']) / 100) : 0;
-        $minimumDollars = max(5, min(100, max($songMinimumDollars, $sessionMinimumDollars)));
+        $minimumDollars = max($tipMinimumDollars, min(100, $songMinimumDollars));
         $freeRequestAllowed = $freeRequestAllowedForRequester;
 
-        if (!(($freeRequestAllowed && $requestAmountDollars === 0) || ($requestAmountDollars >= 5 && $requestAmountDollars <= 100))) {
+        if (!(($freeRequestAllowed && $requestAmountDollars === 0) || ($requestAmountDollars >= 1 && $requestAmountDollars <= 100))) {
             $errors[] = $freeRequestAllowed
-                ? 'Choose $5 to $100 to move your song up the list, or use one of your free requests.'
+                ? 'Choose $' . $minimumDollars . ' to $100 to move your song up the list, or use one of your free requests.'
                 : 'This song starts at $' . $minimumDollars . '.';
         } elseif ($requestAmountDollars > 0 && $minimumDollars > 0 && $requestAmountDollars < $minimumDollars) {
             $errors[] = 'This song starts at $' . $minimumDollars . '.';
@@ -1208,7 +1204,6 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
               <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
               <input type="hidden" name="action" value="general_tip">
               <?php
-                $tipMinimumDollars = max(5, (int)($publicProfile['minimum_tip_dollars'] ?? 5));
                 $defaultTipDollars = setmaxx_public_default_tip_amount($tipMinimumDollars);
                 $tipAmounts = setmaxx_public_tip_badge_amounts($tipMinimumDollars);
                 if (!in_array($defaultTipDollars, $tipAmounts, true)) $tipAmounts[] = $defaultTipDollars;
@@ -1220,7 +1215,7 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
                   <button class="amount-badge <?= $tipAmount === $defaultTipDollars ? 'active' : '' ?>" type="button" data-amount="<?= (int)$tipAmount ?>">$<?= (int)$tipAmount ?></button>
                 <?php endforeach; ?>
                 <button class="amount-badge" type="button" data-amount="other">Other</button>
-                <input class="amount-other-input" type="number" min="<?= (int)$tipMinimumDollars ?>" max="100" step="<?= (int)$priceStepDollars ?>" inputmode="numeric" placeholder="$" hidden>
+                <input class="amount-other-input" type="number" min="<?= (int)$tipMinimumDollars ?>" max="100" step="1" inputmode="numeric" placeholder="$" hidden>
               </div>
               <input class="request-input" name="tipper_name" placeholder="Your name">
               <input class="request-input" name="tip_note" placeholder="Optional note">
@@ -1322,7 +1317,6 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
             <input type="hidden" name="_csrf" value="<?= e(csrf_token()) ?>">
             <input type="hidden" name="action" value="general_tip">
             <?php
-              $tipMinimumDollars = max(5, (int)($publicProfile['minimum_tip_dollars'] ?? 5));
               $defaultTipDollars = setmaxx_public_default_tip_amount($tipMinimumDollars);
               $tipAmounts = setmaxx_public_tip_badge_amounts($tipMinimumDollars);
               if (!in_array($defaultTipDollars, $tipAmounts, true)) $tipAmounts[] = $defaultTipDollars;
@@ -1334,7 +1328,7 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
                 <button class="amount-badge <?= $tipAmount === $defaultTipDollars ? 'active' : '' ?>" type="button" data-amount="<?= (int)$tipAmount ?>">$<?= (int)$tipAmount ?></button>
               <?php endforeach; ?>
               <button class="amount-badge" type="button" data-amount="other">Other</button>
-              <input class="amount-other-input" type="number" min="<?= (int)$tipMinimumDollars ?>" max="100" step="<?= (int)$priceStepDollars ?>" inputmode="numeric" placeholder="$" hidden>
+              <input class="amount-other-input" type="number" min="<?= (int)$tipMinimumDollars ?>" max="100" step="1" inputmode="numeric" placeholder="$" hidden>
             </div>
             <input class="request-input" name="tipper_name" placeholder="Your name">
             <input class="request-input" name="tip_note" placeholder="Optional note">
@@ -1416,11 +1410,10 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
             $artistFirst = strtoupper(substr(trim($artistSort), 0, 1));
             $artistLetter = preg_match('/[A-Z]/', $artistFirst) ? $artistFirst : '#';
             $songMinimumDollars = (int)ceil(((int)$song['tip_amount_cents']) / 100);
-            $minimumDollars = max(5, min(100, max($songMinimumDollars, $sessionMinimumDollars)));
+            $minimumDollars = max($tipMinimumDollars, min(100, $songMinimumDollars));
             $freeRequestAllowed = $freeRequestsRemaining > 0;
             $requestAmounts = setmaxx_public_request_badge_amounts($minimumDollars, $requestBadgeDollars);
             $defaultAmount = $requestAmounts[0] ?? $minimumDollars;
-            $otherMinDollars = max(5, $minimumDollars);
           ?>
             <details class="song-card" data-letter="<?= e($letter) ?>" data-title-letter="<?= e($letter) ?>" data-artist-letter="<?= e($artistLetter) ?>" data-title="<?= e(strtolower((string)$song['title'])) ?>" data-artist="<?= e(strtolower($artistSort)) ?>">
               <summary class="song-summary">
@@ -1441,7 +1434,7 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
                       <button class="amount-badge <?= $amount === $defaultAmount ? 'active' : '' ?>" type="button" data-amount="<?= (int)$amount ?>">$<?= (int)$amount ?></button>
                     <?php endforeach; ?>
                     <button class="amount-badge" type="button" data-amount="other">Other</button>
-                    <input class="amount-other-input" type="number" min="<?= (int)$otherMinDollars ?>" max="100" step="<?= (int)$priceStepDollars ?>" inputmode="numeric" placeholder="$" hidden>
+                    <input class="amount-other-input" type="number" min="<?= (int)$minimumDollars ?>" max="100" step="1" inputmode="numeric" placeholder="$" hidden>
                     <?php if ($freeRequestAllowed): ?>
                       <span class="amount-free-row">
                         <button class="amount-badge amount-badge-no-tip" type="button" data-amount="0">No tip</button>
@@ -1587,13 +1580,14 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
 
       if (value === 'other') {
         if (otherInput) {
+          otherInput.disabled = false;
           otherInput.hidden = false;
-          const current = parseInt(otherInput.value || otherInput.min || '5', 10);
-          amountInput.value = String(Math.max(parseInt(otherInput.min || '5', 10), Math.min(100, current)));
+          const current = parseInt(otherInput.value || otherInput.min || '1', 10);
+          amountInput.value = String(Math.max(parseInt(otherInput.min || '1', 10), Math.min(100, current)));
           if (focusOther) otherInput.focus();
         }
       } else {
-        if (otherInput) otherInput.hidden = true;
+        if (otherInput) { otherInput.hidden = true; otherInput.disabled = true; }
         amountInput.value = String(value);
       }
 
@@ -1610,7 +1604,7 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
 
     if (otherInput) {
       otherInput.addEventListener('input', function() {
-        const min = parseInt(otherInput.min || '5', 10);
+        const min = parseInt(otherInput.min || '1', 10);
         const value = Math.max(min, Math.min(100, parseInt(otherInput.value || String(min), 10)));
         amountInput.value = String(value);
         if (paidActions) paidActions.hidden = false;

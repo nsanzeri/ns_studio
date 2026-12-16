@@ -557,6 +557,9 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
   .setmaxx-sort-button:hover { background:rgba(140,107,255,.24); border-color:rgba(140,107,255,.45); }
   .setmaxx-alpha-button:disabled { opacity:.35; cursor:not-allowed; }
   .setmaxx-table-wrap { overflow:auto; border:1px solid rgba(255,255,255,.08); border-radius:16px; }
+  @media screen {
+    .setmaxx-table-wrap { max-height:75vh; max-height:75dvh; scroll-padding-top:3rem; }
+  }
   .setmaxx-song-table { width:100%; min-width:1180px; border-collapse:collapse; table-layout:fixed; }
   .setmaxx-col-select { width:42px; }
   .setmaxx-col-check { width:56px; }

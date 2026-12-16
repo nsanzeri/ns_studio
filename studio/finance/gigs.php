@@ -669,7 +669,7 @@ finance_page_head('Finance | Gig Ledger');
       <?php if (!$gigs): ?>
         <p class="finance-muted">No gigs in this date range yet.</p>
       <?php else: ?>
-        <div class="finance-table-wrap">
+        <div class="finance-table-wrap finance-ledger-scroll">
           <table class="finance-table finance-gig-ledger-table">
             <thead><tr><th class="finance-select-col"><input class="finance-check" type="checkbox" data-finance-select-all aria-label="Select all gigs"></th><th class="finance-date-col">Date</th><th>Event title</th><th>Guarantee</th><th>Cash tips</th><th>Platform tips</th><th>Taxable</th><th>Miles</th><th>Money out</th><th>Net</th><th>Notes</th></tr></thead>
             <tbody>

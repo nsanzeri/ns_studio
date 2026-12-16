@@ -445,6 +445,10 @@ function finance_page_head(string $title): void { ?>
     .finance-table input, .finance-table textarea { min-width:92px; }
     .finance-table textarea { min-width:160px; min-height:42px; resize:vertical; }
     .finance-gig-ledger-table { min-width:1040px; }
+    @media screen {
+      .finance-ledger-scroll { max-height:75vh; max-height:75dvh; overflow-y:auto; scroll-padding-top:3rem; }
+      .finance-gig-ledger-table thead th { position:sticky; top:0; z-index:2; background:#151323; }
+    }
     .finance-gig-ledger-table th, .finance-gig-ledger-table td { padding:.42rem .5rem; }
     .finance-gig-ledger-table .finance-input, .finance-gig-ledger-table .finance-textarea, .finance-gig-ledger-table .finance-select { padding:.48rem .58rem; border-radius:10px; font-size:.92rem; }
     .finance-gig-ledger-table .finance-textarea { min-height:34px; }

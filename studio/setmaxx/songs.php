@@ -391,6 +391,7 @@ setmaxx_page_head('Set Maxx | Song Catalog');
             <col class="setmaxx-col-title">
             <col class="setmaxx-col-artist">
             <col class="setmaxx-col-length">
+            <col class="setmaxx-col-family">
             <col class="setmaxx-col-lyrics">
             <col class="setmaxx-col-money">
             <col class="setmaxx-col-check">
@@ -409,6 +410,7 @@ setmaxx_page_head('Set Maxx | Song Catalog');
               <th><button type="button">Title</button></th>
               <th><button type="button">Artist</button></th>
               <th><button type="button">Length</button></th>
+              <th><button type="button">Family Friendly</button></th>
               <th>Lyrics</th>
               <th><button type="button">Min $</button></th>
               <th><button type="button">Opener</button></th>
@@ -437,6 +439,12 @@ setmaxx_page_head('Set Maxx | Song Catalog');
                 <td><input class="setmaxx-grid-input js-artist" name="songs[<?= $id ?>][artist]" value="<?= e((string)$song['artist']) ?>"></td>
                 <td><input class="setmaxx-grid-input setmaxx-grid-input-compact js-length" name="songs[<?= $id ?>][track_length]" aria-label="Song length in minutes and seconds" placeholder="m:ss" value="<?= e(setmaxx_seconds_to_length((int)($song['track_length_seconds'] ?? 0))) ?>"></td>
                 <td>
+                  <div class="setmaxx-family-options" role="radiogroup" aria-label="Family friendly for <?= e($song['title']) ?>">
+                    <label><input type="radio" name="songs[<?= $id ?>][family_friendly]" value="1" <?= !empty($song['family_friendly']) ? 'checked' : '' ?>> Yes</label>
+                    <label><input type="radio" name="songs[<?= $id ?>][family_friendly]" value="0" <?= empty($song['family_friendly']) ? 'checked' : '' ?>> No</label>
+                  </div>
+                </td>
+                <td>
                   <div class="setmaxx-link-stack">
                     <a class="setmaxx-mini-link" href="<?= e(setmaxx_lyrics_url((string)$song['title'], (string)$song['artist'])) ?>" target="_blank" rel="noopener">Lyrics</a>
                     <a class="setmaxx-mini-link" href="<?= e(base_url('/setmaxx/song_notes.php?id=' . $id)) ?>" target="_blank" rel="noopener" data-performance-notes-url>Notes</a>
@@ -462,7 +470,6 @@ setmaxx_page_head('Set Maxx | Song Catalog');
                   <input class="js-prerecorded" type="hidden" name="songs[<?= $id ?>][is_prerecorded]" value="<?= !empty($song['is_prerecorded']) ? '1' : '0' ?>">
                   <input type="hidden" name="songs[<?= $id ?>][is_medley]" value="<?= !empty($song['is_medley']) ? '1' : '0' ?>">
                   <input type="hidden" name="songs[<?= $id ?>][medley_name]" value="<?= e((string)$song['medley_name']) ?>">
-                  <input type="hidden" name="songs[<?= $id ?>][family_friendly]" value="<?= !empty($song['family_friendly']) ? '1' : '0' ?>">
                 </td>
               </tr>
             <?php endforeach; ?>
@@ -561,6 +568,10 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
   .setmaxx-col-year { width:76px; }
   .setmaxx-col-genre { width:112px; }
   .setmaxx-col-length { width:90px; }
+  .setmaxx-col-family { width:132px; }
+  .setmaxx-family-options { display:flex; gap:.7rem; align-items:center; min-height:2.4rem; }
+  .setmaxx-family-options label { display:flex; align-items:center; gap:.25rem; margin:0; font-size:.85rem; cursor:pointer; }
+  .setmaxx-family-options input[type="radio"] { width:16px; height:16px; margin:0; accent-color:#8c6bff; }
   .setmaxx-col-key { width:66px; }
   .setmaxx-col-tempo { width:76px; }
   .setmaxx-song-table th,
@@ -719,7 +730,7 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
         const values = saving && row.classList.contains('is-dirty') ? {} : null;
         rowEditableFields(row).forEach(function(field) {
           // Hidden zero values precede checkbox overrides in the form.
-          if (values && (field.type !== 'checkbox' || field.checked)) {
+          if (values && (!['checkbox', 'radio'].includes(field.type) || field.checked)) {
             const key = field.name.slice(field.name.lastIndexOf('[') + 1, -1);
             values[key] = field.value;
           }
@@ -960,6 +971,7 @@ ADDICTED TO LOVE - ROBERT PALMER</pre>
   function sortValue(cell) {
     const field = cell.querySelector('input:not([type="hidden"]), select');
     if (field.type === 'checkbox') return Number(field.checked);
+    if (field.type === 'radio') return Number(cell.querySelector('input:checked').value);
     const value = field.value.trim();
     if (!value) return '';
     if (field.classList.contains('js-length')) {

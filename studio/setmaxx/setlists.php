@@ -126,6 +126,7 @@ function setmaxx_setlist_order_by_tempo(array $songs, string $mode): array {
 $filters = [
     'year_from' => trim((string)($_POST['year_from'] ?? '')),
     'year_to' => trim((string)($_POST['year_to'] ?? '')),
+    'include_inactive' => !empty($_POST['include_inactive']),
     'active' => (string)($_POST['active'] ?? 'yes'),
     'family_friendly' => (string)($_POST['family_friendly'] ?? 'any'),
     'prerecorded' => (string)($_POST['prerecorded'] ?? 'any'),
@@ -215,7 +216,7 @@ if ($tablesReady && is_post()) {
         $params = [$userId];
 
         $active = setmaxx_setlist_bool_filter($filters['active']);
-        if ($active !== null) {
+        if ($active === 0 || ($active === 1 && !$filters['include_inactive'])) {
             $where[] = 'is_active = ?';
             $params[] = $active;
         }
@@ -378,6 +379,10 @@ setmaxx_page_head('Set Maxx | Setlist Generator');
                 <option value="no" <?= $filters['family_friendly'] === 'no' ? 'selected' : '' ?>>Not family friendly</option>
               </select>
             </div>
+            <label class="setmaxx-filter-check">
+              <input type="checkbox" name="include_inactive" value="1" <?= $filters['include_inactive'] ? 'checked' : '' ?>>
+              Include inactive
+            </label>
             <div class="setmaxx-field">
               <label for="set_count">Number of sets</label>
               <input class="setmaxx-input" id="set_count" name="set_count" type="number" min="1" max="6" value="<?= (int)$filters['set_count'] ?>">
@@ -617,7 +622,7 @@ setmaxx_page_head('Set Maxx | Setlist Generator');
         </div>
         <ul class="setmaxx-format-list">
           <li>Year from and year to limit songs by saved release year. Leave them blank to use all years.</li>
-          <li>Active songs controls whether inactive catalog songs are allowed into the generated set.</li>
+          <li>Include inactive expands Active only to include both statuses. Inactive only still limits the pool to inactive songs.</li>
           <li>Family friendly uses the family-friendly flag from the song catalog.</li>
           <li>Number of sets and minutes per set define the target show shape.</li>
           <li>Broad genres are your cleaned-up categories. Source genres are the imported or lookup genres.</li>
@@ -649,6 +654,8 @@ setmaxx_page_head('Set Maxx | Setlist Generator');
   <?php endif; ?>
 </main>
 <style>
+  .setmaxx-form-grid .setmaxx-filter-check { display:flex; align-items:center; gap:.55rem; min-height:44px; cursor:pointer; }
+  .setmaxx-filter-check input[type="checkbox"] { width:18px; height:18px; margin:0; flex:none; accent-color:#8c6bff; }
   .setmaxx-catalog-toolbar { display:flex; justify-content:space-between; gap:1rem; align-items:flex-start; flex-wrap:wrap; margin-bottom:1rem; }
   .setmaxx-generated-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:1rem; }
   .setmaxx-set-card { border:1px solid rgba(255,255,255,.08); border-radius:16px; background:rgba(255,255,255,.035); padding:1rem; }

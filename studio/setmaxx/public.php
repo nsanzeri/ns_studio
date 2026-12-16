@@ -1620,12 +1620,29 @@ if (($session || ($stableLinkFound && $publicUserId > 0)) && $tablesReady && is_
   });
 
   document.querySelectorAll('form').forEach(function(form) {
-    form.addEventListener('submit', function() {
-      const submitButtons = Array.from(form.querySelectorAll('button[type="submit"]'));
-      submitButtons.forEach(function(button) {
-        button.disabled = true;
-        if (!button.dataset.originalText) button.dataset.originalText = button.textContent;
+    form.addEventListener('submit', function(event) {
+      if (event.defaultPrevented) return;
+      if (form.dataset.sending) {
+        event.preventDefault();
+        return;
+      }
+      form.dataset.sending = '1';
+      // Keep the submitter enabled so the browser posts its payment_method.
+      const button = event.submitter;
+      if (button) {
+        button.dataset.originalText = button.textContent;
         button.textContent = 'Sending...';
+      }
+    });
+  });
+
+  // Restore the form when returning from Venmo or Stripe via the Back button.
+  window.addEventListener('pageshow', function() {
+    document.querySelectorAll('form[data-sending]').forEach(function(form) {
+      delete form.dataset.sending;
+      form.querySelectorAll('button[data-original-text]').forEach(function(button) {
+        button.textContent = button.dataset.originalText;
+        delete button.dataset.originalText;
       });
     });
   });

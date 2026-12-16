@@ -45,7 +45,6 @@ if (!function_exists('ns_find_existing_tool_subscription')) {
               AND us.stripe_subscription_id IS NOT NULL
               AND us.stripe_subscription_id <> ''
               AND us.status IN ('trialing', 'active', 'past_due', 'unpaid')
-              AND (us.current_period_end IS NULL OR us.current_period_end > NOW())
               AND sp.slug IN ($placeholders)
             ORDER BY
               CASE us.status
@@ -198,7 +197,7 @@ try {
 			$existingCustomerId = trim((string)($existingSubscription['stripe_customer_id'] ?? ''));
 			if ($existingCustomerId !== '') {
 				echo json_encode([
-						'url' => ns_create_billing_portal_url($existingCustomerId),
+						'url' => base_url('member/settings.php') . '#subscription',
 						'already_subscribed' => true,
 						'message' => 'You already have an active subscription. Opening billing management instead.',
 				]);

@@ -7,6 +7,8 @@ require_once __DIR__ . '/../_private/config/stripe.php';
 require_once __DIR__ . '/../_private/_core/email.php';
 require_once __DIR__ . '/../_private/_core/push_notifications.php';
 
+require_once __DIR__ . '/../_private/_core/subscription_billing.php';
+
 $payload = file_get_contents('php://input');
 $sig     = $_SERVER['HTTP_STRIPE_SIGNATURE'] ?? '';
 
@@ -752,12 +754,10 @@ if (!function_exists('handle_subscription_object')) {
         }
 
         $localStatus = stripe_status_to_local_status((string)($subscription->status ?? ''));
-        $periodStart = !empty($subscription->current_period_start)
-            ? (new DateTimeImmutable('@' . (int)$subscription->current_period_start))->setTimezone(new DateTimeZone(date_default_timezone_get()))
-            : null;
-        $periodEnd = !empty($subscription->current_period_end)
-            ? (new DateTimeImmutable('@' . (int)$subscription->current_period_end))->setTimezone(new DateTimeZone(date_default_timezone_get()))
-            : null;
+        [$start, $end] = rss_billing_period($subscription);
+        $zone = new DateTimeZone(date_default_timezone_get());
+        $periodStart = $start ? (new DateTimeImmutable('@' . $start))->setTimezone($zone) : null;
+        $periodEnd = $end ? (new DateTimeImmutable('@' . $end))->setTimezone($zone) : null;
         $canceledAt = !empty($subscription->canceled_at)
             ? (new DateTimeImmutable('@' . (int)$subscription->canceled_at))->setTimezone(new DateTimeZone(date_default_timezone_get()))
             : null;
@@ -797,9 +797,15 @@ try {
         $sig,
     ]);
 } catch (PDOException $e) {
-    http_response_code(200);
-    echo 'Duplicate';
-    exit;
+    if (($e->errorInfo[1] ?? 0) !== 1062) {
+        http_response_code(500);
+        exit('Could not record event');
+    }
+    $retry = $pdo->prepare("UPDATE stripe_webhook_events SET process_status='received'
+        WHERE stripe_event_id=? AND livemode=? AND process_status='failed'
+        AND event_type IN ('customer.subscription.created','customer.subscription.updated','customer.subscription.deleted')");
+    $retry->execute([$event->id, $livemode]);
+    if (!$retry->rowCount()) exit('Duplicate');
 }
 
 try {
@@ -850,7 +856,10 @@ try {
         case 'customer.subscription.updated':
         case 'customer.subscription.deleted':
             /** @var \Stripe\Subscription $subscription */
-            $subscription = $event->data->object;
+            // Older deliveries must not undo a newer pause, resume or cancellation.
+            $subscription = $event->type === 'customer.subscription.deleted'
+                ? $event->data->object
+                : \Stripe\Subscription::retrieve($event->data->object->id);
             handle_subscription_object($pdo, $subscription);
             mark_webhook_event($pdo, $event->id, $livemode, 'processed', null);
             http_response_code(200);
@@ -871,7 +880,8 @@ try {
     mark_webhook_event($pdo, $event->id, $livemode, 'failed', safe_event_error($e));
     error_log('Stripe webhook failure: ' . $e->getMessage());
 
-    http_response_code(200);
-    echo 'Handled';
+    $retrySubscription = str_starts_with($event->type, 'customer.subscription.');
+    http_response_code($retrySubscription ? 500 : 200);
+    echo $retrySubscription ? 'Subscription sync failed' : 'Handled';
     exit;
 }

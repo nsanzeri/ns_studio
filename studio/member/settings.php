@@ -2,6 +2,8 @@
 require __DIR__ . '/../_private/_core/bootstrap.php';
 require_once __DIR__ . '/../_private/_core/tool_access.php';
 
+require_once __DIR__ . '/../_private/_core/subscription_billing.php';
+
 Auth::requireLogin(base_url('member/settings.php'));
 
 $user = Auth::currentUser($pdo);
@@ -360,54 +362,6 @@ function ns_public_artist_profile(PDO $pdo, int $userId): array
     return array_merge($profile, ns_invoice_settings($pdo, $userId));
 }
 
-function ns_active_stripe_subscription_for_user(PDO $pdo, int $userId): ?array
-{
-    if ($userId <= 0 || !rss_table_exists($pdo, 'user_subscriptions') || !rss_table_exists($pdo, 'subscription_plans')) {
-        return null;
-    }
-
-    $toolSlugs = rss_tools_product_slugs();
-    $placeholders = implode(',', array_fill(0, count($toolSlugs), '?'));
-
-    $sql = "
-        SELECT
-            us.id,
-            us.status,
-            us.stripe_subscription_id,
-            us.stripe_customer_id,
-            us.current_period_end,
-            us.canceled_at,
-            sp.name AS plan_name,
-            sp.slug AS plan_slug
-        FROM user_subscriptions us
-        JOIN subscription_plans sp ON sp.id = us.subscription_plan_id
-        WHERE us.user_id = ?
-          AND us.stripe_customer_id IS NOT NULL
-          AND us.stripe_customer_id <> ''
-          AND us.status IN ('trialing', 'active', 'past_due', 'unpaid')
-          AND (us.current_period_end IS NULL OR us.current_period_end > NOW())
-          AND sp.slug IN ($placeholders)
-        ORDER BY
-          CASE us.status
-            WHEN 'active' THEN 1
-            WHEN 'trialing' THEN 2
-            WHEN 'past_due' THEN 3
-            WHEN 'unpaid' THEN 4
-            ELSE 5
-          END,
-          us.id DESC
-        LIMIT 1
-    ";
-
-    $stmt = $pdo->prepare($sql);
-    $stmt->execute(array_merge([$userId], $toolSlugs));
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
-
-    return $row ?: null;
-}
-
-$subscription = ns_active_stripe_subscription_for_user($pdo, $userId);
-$hasActiveStripeSubscription = (bool)$subscription;
 $manageSubscriptionUrl = base_url('api/create_customer_portal_session.php');
 $publicArtistProfile = ns_public_artist_profile($pdo, $userId);
 $ok = flash_get('settings_success');
@@ -673,8 +627,6 @@ if (is_post()) {
 
 $subscription = ns_active_stripe_subscription_for_user($pdo, $userId);
 $hasActiveStripeSubscription = (bool)$subscription;
-$periodEnd = !empty($subscription['current_period_end']) ? strtotime((string)$subscription['current_period_end']) : false;
-$cancelScheduled = !empty($subscription['canceled_at']);
 $subscriptionLabel = $subscription['plan_name'] ?? 'Ready Set Shows Pro';
 $requestHost = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
 $requestHost = preg_replace('/:\d+$/', '', $requestHost);
@@ -853,24 +805,19 @@ if ($isReadySetShowsHost) {
   </section>
 
   <section class="card" style="padding:1.5rem; margin:1.5rem 0;">
-    <h3 class="form-title">Subscription</h3>
+    <h3 class="form-title" id="subscription">Subscription</h3>
 
     <?php if ($hasActiveStripeSubscription): ?>
       <p style="margin:.25rem 0 .6rem;"><strong><?= e($subscriptionLabel) ?></strong></p>
-      <p class="muted" style="margin:.25rem 0 1rem;">
-        <?php if ($cancelScheduled && $periodEnd): ?>
-          Your subscription is scheduled to end on <?= e(date('M j, Y', $periodEnd)) ?>. You can manage it in Stripe.
-        <?php elseif ($periodEnd): ?>
-          Your subscription is active through <?= e(date('M j, Y', $periodEnd)) ?>. You can cancel or update billing in Stripe.
-        <?php else: ?>
-          Your subscription is active. You can cancel or update billing in Stripe.
-        <?php endif; ?>
-      </p>
-      <div class="alert" id="portalErr" style="display:none; margin:0 0 1rem;"></div>
-      <button class="btn btn-primary" type="button" id="manageSubscriptionBtn">Manage / Cancel Subscription</button>
-      <p class="muted" style="font-size:.92rem; margin:1rem 0 0;">
-        Cancellation is handled securely through Stripe. If you cancel, Pro access usually remains available until the end of the current billing period.
-      </p>
+      <p id="billingStatus" class="muted" aria-live="polite">Checking subscription status…</p>
+      <div class="alert" id="portalErr" role="alert" style="display:none; margin:0 0 1rem;"></div>
+      <div style="display:flex; flex-wrap:wrap; gap:.75rem;">
+        <button class="btn btn-primary" type="button" id="manageSubscriptionBtn">Manage / Cancel Subscription</button>
+        <button class="btn btn-outline" type="button" id="seasonalBilling" style="display:none"></button>
+        <button class="btn btn-outline" type="button" id="endBilling" style="display:none">Cancel at period end</button>
+      </div>
+    <?php elseif (rss_current_tools_access_state($pdo) !== 'free'): ?>
+      <p class="muted">You have Pro access without a recurring Stripe subscription on file. There are no renewals to pause or cancel here.</p>
     <?php else: ?>
       <p class="muted" style="margin:.25rem 0 1rem;">No active paid subscription was found for this account.</p>
       <a class="btn btn-outline" href="<?= e(base_url('member/pricing.php') . $settingsBrandParam) ?>">View Plans</a>
@@ -959,56 +906,73 @@ if ($isReadySetShowsHost) {
   ].filter(Boolean);
   const errBox = document.getElementById('portalErr');
 
-  async function openPortal(button) {
-    const originalText = button.textContent;
-    buttons.forEach(btn => btn.disabled = true);
-    button.textContent = 'Opening Stripe...';
-    if (errBox) {
-      errBox.style.display = 'none';
-      errBox.textContent = '';
-    }
+  const seasonal = document.getElementById('seasonalBilling');
+  const cancel = document.getElementById('endBilling');
+  const status = document.getElementById('billingStatus');
+  if (!seasonal || !status) return;
+  let controls;
+  let revision = 0;
 
+  async function billing(action, version = '') {
+    const current = ++revision;
+    const loading = action === 'status';
+    if (!loading) {
+      buttons.forEach(btn => btn.disabled = true);
+      seasonal.disabled = true;
+      cancel.disabled = true;
+    }
+    errBox.style.display = 'none';
     try {
       const response = await fetch(portalUrl, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json'
-        },
-        body: new URLSearchParams({ _csrf: csrf })
+        headers: { 'Accept': 'application/json' },
+        body: new URLSearchParams({ _csrf: csrf, action, version })
       });
-
-      const text = await response.text();
-      let data = {};
-      try {
-        data = JSON.parse(text);
-      } catch (e) {
-        throw new Error('Stripe portal returned an invalid response.');
-      }
-
-      if (data.url) {
-        window.location.href = data.url;
+      const data = await response.json().catch(() => ({}));
+      if (current !== revision) return;
+      if (!response.ok || data.error) throw new Error(data.error || 'Unable to check billing. Refresh and try again.');
+      if (action === 'portal' && data.url) {
+        window.location.assign(data.url);
         return;
       }
-
-      throw new Error(data.error || data.detail || 'Unable to open the billing portal.');
-    } catch (e) {
-      if (errBox) {
-        errBox.textContent = e.message || 'Unable to open the billing portal.';
-        errBox.style.display = 'block';
-      } else {
-        alert(e.message || 'Unable to open the billing portal.');
+      if (!data.message) throw new Error('Stripe returned an incomplete response. Refresh to check your status.');
+      controls = data;
+      status.textContent = data.message;
+      seasonal.textContent = data.label || '';
+      seasonal.style.display = data.action ? 'inline-flex' : 'none';
+      cancel.style.display = data.cancelConfirm ? 'inline-flex' : 'none';
+    } catch (error) {
+      if (current !== revision) return;
+      if (action !== 'portal' || !controls) {
+        status.textContent = 'Subscription status unavailable. Refresh to check again.';
+        seasonal.style.display = 'none';
+        cancel.style.display = 'none';
       }
-      buttons.forEach(btn => btn.disabled = false);
-      button.textContent = originalText;
+      errBox.textContent = error.message;
+      errBox.style.display = 'block';
+      if (!loading) errBox.scrollIntoView({block: 'center'});
+    } finally {
+      if (current === revision) {
+        buttons.forEach(btn => btn.disabled = false);
+        seasonal.disabled = false;
+        cancel.disabled = false;
+      }
     }
   }
 
-  buttons.forEach(button => {
-    button.addEventListener('click', function () {
-      openPortal(button);
-    });
+  buttons.forEach(button => button.addEventListener('click', () => billing('portal')));
+  cancel.addEventListener('click', () => {
+    if (controls && controls.cancelConfirm && window.confirm(controls.cancelConfirm)) {
+      billing('cancel', controls.version);
+    }
   });
+  seasonal.addEventListener('click', () => {
+    if (controls && controls.action && window.confirm(controls.confirm)) {
+      billing(controls.action, controls.version);
+    }
+  });
+  window.addEventListener('pageshow', event => { if (event.persisted) billing('status'); });
+  billing('status');
 })();
 </script>
 <?php endif; ?>

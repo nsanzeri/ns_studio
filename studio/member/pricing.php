@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../_private/_core/bootstrap.php';
 require_once __DIR__ . '/../_private/_core/tool_access.php';
+require_once __DIR__ . '/../_private/_core/subscription_billing.php';
 require_once __DIR__ . '/../_private/config/stripe.php';
 
 $loginUrl = base_url('member/login.php');
@@ -25,6 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && (($_POST['action'] ?? '') === 'star
 	}
 	
 	$state = rss_current_tools_access_state($pdo);
+	if (ns_active_stripe_subscription_for_user($pdo, $userId)) {
+		redirect(base_url('member/settings.php') . '#subscription');
+	}
 	
 	if ($state === 'paid') {
 		flash_set('pricing_notice', 'Pro is already active on your account.');
@@ -86,7 +90,8 @@ $access = $user ? rss_tools_access_badge($pdo) : [
 ];
 
 $planMeta = find_subscription_plan_meta($planKey);
-$checkoutEnabled = $user && $access['state'] !== 'paid' && !empty($planMeta['price_id']);
+$existingBilling = $user && ns_active_stripe_subscription_for_user($pdo, (int)$user['id']);
+$checkoutEnabled = $user && !$existingBilling && $access['state'] !== 'paid' && !empty($planMeta['price_id']);
 $flash = flash_get('pricing_notice');
 $requestHost = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
 $requestHost = preg_replace('/:\d+$/', '', $requestHost);
@@ -357,6 +362,8 @@ if (isset($_GET['upgraded'])) {
                 <a class="btn btn-primary" href="<?= e($loginUrl) ?>">Log In to Buy Pro</a>
               <?php elseif ($access['state'] === 'paid'): ?>
                 <a class="btn btn-primary" href="<?= e($launchUrl) ?>">Open Pro Tools</a>
+              <?php elseif ($existingBilling): ?>
+                <a class="btn btn-primary" href="<?= e(base_url('member/settings.php')) ?>#subscription">Manage subscription</a>
               <?php elseif ($checkoutEnabled): ?>
                 <button class="btn btn-primary" type="button" id="upgradeBtn">
                   <?= $access['state'] === 'trial' ? 'Buy Pro Now' : 'Buy Pro' ?>

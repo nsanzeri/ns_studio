@@ -2,46 +2,46 @@
 require_once __DIR__ . '/_common.php';
 
 function setmaxx_setlist_seconds(?int $seconds): string {
-    if (!$seconds || $seconds < 1) return 'No length';
-    return floor($seconds / 60) . ':' . str_pad((string)($seconds % 60), 2, '0', STR_PAD_LEFT);
+	if (!$seconds || $seconds < 1) return 'No length';
+	return floor($seconds / 60) . ':' . str_pad((string)($seconds % 60), 2, '0', STR_PAD_LEFT);
 }
 
 function setmaxx_setlist_planning_seconds(array $song): int {
-    $seconds = (int)($song['track_length_seconds'] ?? 0);
-    return $seconds > 0 ? $seconds : 240;
+	$seconds = (int)($song['track_length_seconds'] ?? 0);
+	return $seconds > 0 ? $seconds : 240;
 }
 
 function setmaxx_setlist_display_length(array $song): string {
-    $seconds = (int)($song['track_length_seconds'] ?? 0);
-    return $seconds > 0 ? setmaxx_setlist_seconds($seconds) : '4:00 assumed';
+	$seconds = (int)($song['track_length_seconds'] ?? 0);
+	return $seconds > 0 ? setmaxx_setlist_seconds($seconds) : '4:00 assumed';
 }
 
 function setmaxx_setlist_total_time(int $seconds): string {
-    $minutes = (int)floor($seconds / 60);
-    return $minutes . ' min';
+	$minutes = (int)floor($seconds / 60);
+	return $minutes . ' min';
 }
 
 function setmaxx_setlist_bool_filter(string $value): ?int {
-    if ($value === 'yes') return 1;
-    if ($value === 'no') return 0;
-    return null;
+	if ($value === 'yes') return 1;
+	if ($value === 'no') return 0;
+	return null;
 }
 
 function setmaxx_setlist_column_exists(PDO $pdo, string $columnName): bool {
-    $stmt = $pdo->prepare("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'setmaxx_songs' AND column_name = ? LIMIT 1");
-    $stmt->execute([$columnName]);
-    return (bool)$stmt->fetchColumn();
+	$stmt = $pdo->prepare("SELECT 1 FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = 'setmaxx_songs' AND column_name = ? LIMIT 1");
+	$stmt->execute([$columnName]);
+	return (bool)$stmt->fetchColumn();
 }
 
 function setmaxx_setlist_ensure_broad_genre(PDO $pdo): void {
-    if (!setmaxx_setlist_column_exists($pdo, 'broad_genre')) {
-        $pdo->exec("ALTER TABLE `setmaxx_songs` ADD COLUMN `broad_genre` varchar(80) DEFAULT NULL AFTER `genre`");
-    }
+	if (!setmaxx_setlist_column_exists($pdo, 'broad_genre')) {
+		$pdo->exec("ALTER TABLE `setmaxx_songs` ADD COLUMN `broad_genre` varchar(80) DEFAULT NULL AFTER `genre`");
+	}
 }
 
 function setmaxx_setlist_ensure_favorites_table(PDO $pdo): void {
-    if (setmaxx_table_exists($pdo, 'setmaxx_favorite_setlists')) return;
-    $pdo->exec("
+	if (setmaxx_table_exists($pdo, 'setmaxx_favorite_setlists')) return;
+	$pdo->exec("
         CREATE TABLE IF NOT EXISTS `setmaxx_favorite_setlists` (
           `id` bigint(20) unsigned NOT NULL AUTO_INCREMENT,
           `user_id` int(10) unsigned NOT NULL,
@@ -58,88 +58,87 @@ function setmaxx_setlist_ensure_favorites_table(PDO $pdo): void {
 }
 
 function setmaxx_setlist_difficulty_values(string $difficulty): array {
-    if ($difficulty === 'easy') return ['easy'];
-    if ($difficulty === 'medium') return ['easy', 'medium'];
-    if ($difficulty === 'hard') return ['easy', 'medium', 'hard'];
-    return [];
+	if ($difficulty === 'easy') return ['easy'];
+	if ($difficulty === 'medium') return ['easy', 'medium'];
+	if ($difficulty === 'hard') return ['easy', 'medium', 'hard'];
+	return [];
 }
 
 function setmaxx_setlist_tempo_value(array $song): int {
-    return (int)($song['tempo_bpm'] ?? 0);
+	return (int)($song['tempo_bpm'] ?? 0);
 }
 
 function setmaxx_setlist_order_by_tempo(array $songs, string $mode): array {
-    if ($mode === 'none' || count($songs) < 2) return $songs;
-
-    $knownTempo = [];
-    $unknownTempo = [];
-    foreach ($songs as $song) {
-        if (setmaxx_setlist_tempo_value($song) > 0) {
-            $knownTempo[] = $song;
-        } else {
-            $unknownTempo[] = $song;
-        }
-    }
-
-    usort($knownTempo, function (array $a, array $b): int {
-        return setmaxx_setlist_tempo_value($a) <=> setmaxx_setlist_tempo_value($b);
-    });
-
-    if ($mode === 'tempo_asc') {
-        return array_merge($knownTempo, $unknownTempo);
-    }
-
-    if ($mode === 'tempo_desc') {
-        return array_merge(array_reverse($knownTempo), $unknownTempo);
-    }
-
-    $slow = array_slice($knownTempo, 0, (int)ceil(count($knownTempo) / 2));
-    $fast = array_slice($knownTempo, (int)ceil(count($knownTempo) / 2));
-    $fast = array_reverse($fast);
-    $ordered = [];
-
-    $take = function (array &$bucket, int $count) use (&$ordered): void {
-        for ($i = 0; $i < $count; $i++) {
-            if (!$bucket) return;
-            $ordered[] = array_shift($bucket);
-        }
-    };
-
-    while ($slow || $fast) {
-        if ($mode === 'alternate_fast_slow') {
-            $take($fast, 1);
-            $take($slow, 1);
-        } elseif ($mode === 'two_fast_one_slow') {
-            $take($fast, 2);
-            $take($slow, 1);
-        } elseif ($mode === 'two_slow_one_fast') {
-            $take($slow, 2);
-            $take($fast, 1);
-        } else {
-            break;
-        }
-    }
-
-    return array_merge($ordered, $unknownTempo);
+	if ($mode === 'none' || count($songs) < 2) return $songs;
+	
+	$knownTempo = [];
+	$unknownTempo = [];
+	foreach ($songs as $song) {
+		if (setmaxx_setlist_tempo_value($song) > 0) {
+			$knownTempo[] = $song;
+		} else {
+			$unknownTempo[] = $song;
+		}
+	}
+	
+	usort($knownTempo, function (array $a, array $b): int {
+		return setmaxx_setlist_tempo_value($a) <=> setmaxx_setlist_tempo_value($b);
+	});
+		
+		if ($mode === 'tempo_asc') {
+			return array_merge($knownTempo, $unknownTempo);
+		}
+		
+		if ($mode === 'tempo_desc') {
+			return array_merge(array_reverse($knownTempo), $unknownTempo);
+		}
+		
+		$slow = array_slice($knownTempo, 0, (int)ceil(count($knownTempo) / 2));
+		$fast = array_slice($knownTempo, (int)ceil(count($knownTempo) / 2));
+		$fast = array_reverse($fast);
+		$ordered = [];
+		
+		$take = function (array &$bucket, int $count) use (&$ordered): void {
+			for ($i = 0; $i < $count; $i++) {
+				if (!$bucket) return;
+				$ordered[] = array_shift($bucket);
+			}
+		};
+		
+		while ($slow || $fast) {
+			if ($mode === 'alternate_fast_slow') {
+				$take($fast, 1);
+				$take($slow, 1);
+			} elseif ($mode === 'two_fast_one_slow') {
+				$take($fast, 2);
+				$take($slow, 1);
+			} elseif ($mode === 'two_slow_one_fast') {
+				$take($slow, 2);
+				$take($fast, 1);
+			} else {
+				break;
+			}
+		}
+		
+		return array_merge($ordered, $unknownTempo);
 }
 
 $filters = [
-    'year_from' => trim((string)($_POST['year_from'] ?? '')),
-    'year_to' => trim((string)($_POST['year_to'] ?? '')),
-    'include_inactive' => !empty($_POST['include_inactive']),
-    'active' => (string)($_POST['active'] ?? 'yes'),
-    'family_friendly' => (string)($_POST['family_friendly'] ?? 'any'),
-    'prerecorded' => (string)($_POST['prerecorded'] ?? 'any'),
-    'vocal_difficulty' => (string)($_POST['vocal_difficulty'] ?? 'any'),
-    'source_genres' => array_values(array_filter(array_map('trim', (array)($_POST['source_genres'] ?? [])))),
-    'broad_genres' => array_values(array_filter(array_map('trim', (array)($_POST['broad_genres'] ?? [])))),
-    'set_count' => max(1, min(6, (int)($_POST['set_count'] ?? 3))),
-    'set_minutes' => max(10, min(180, (int)($_POST['set_minutes'] ?? 45))),
-    'tempo_order' => (string)($_POST['tempo_order'] ?? 'none'),
+		'year_from' => trim((string)($_POST['year_from'] ?? '')),
+		'year_to' => trim((string)($_POST['year_to'] ?? '')),
+		'active' => (string)($_POST['active'] ?? 'yes'),
+		'family_friendly' => (string)($_POST['family_friendly'] ?? 'any'),
+		'prerecorded' => (string)($_POST['prerecorded'] ?? 'any'),
+		'vocal_difficulty' => (string)($_POST['vocal_difficulty'] ?? 'any'),
+		'source_genres' => array_values(array_filter(array_map('trim', (array)($_POST['source_genres'] ?? [])))),
+		'broad_genres' => array_values(array_filter(array_map('trim', (array)($_POST['broad_genres'] ?? [])))),
+		'set_count' => max(1, min(6, (int)($_POST['set_count'] ?? 3))),
+		'set_minutes' => max(10, min(180, (int)($_POST['set_minutes'] ?? 45))),
+		'tempo_order' => (string)($_POST['tempo_order'] ?? 'none'),
 ];
 
 if (!in_array($filters['tempo_order'], ['none', 'tempo_asc', 'tempo_desc', 'alternate_fast_slow', 'two_fast_one_slow', 'two_slow_one_fast'], true)) {
-    $filters['tempo_order'] = 'none';
+	$filters['tempo_order'] = 'none';
 }
 
 $generatedSets = [];
@@ -152,191 +151,191 @@ $replacementSongOptions = [];
 $favoriteSetlists = [];
 
 if ($tablesReady) {
-    setmaxx_setlist_ensure_broad_genre($pdo);
-    setmaxx_setlist_ensure_favorites_table($pdo);
-    $sourceGenreStmt = $pdo->prepare("SELECT DISTINCT genre FROM setmaxx_songs WHERE user_id = ? AND genre IS NOT NULL AND genre <> '' ORDER BY genre ASC");
-    $sourceGenreStmt->execute([$userId]);
-    $sourceGenreOptions = array_map('strval', array_column($sourceGenreStmt->fetchAll(PDO::FETCH_ASSOC), 'genre'));
-
-    $broadGenreStmt = $pdo->prepare("SELECT DISTINCT broad_genre FROM setmaxx_songs WHERE user_id = ? AND broad_genre IS NOT NULL AND broad_genre <> '' ORDER BY broad_genre ASC");
-    $broadGenreStmt->execute([$userId]);
-    $broadGenreOptions = array_map('strval', array_column($broadGenreStmt->fetchAll(PDO::FETCH_ASSOC), 'broad_genre'));
-
-    $favoriteStmt = $pdo->prepare("SELECT id, name, sets_json, updated_at FROM setmaxx_favorite_setlists WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8");
-    $favoriteStmt->execute([$userId]);
-    $favoriteSetlists = $favoriteStmt->fetchAll(PDO::FETCH_ASSOC);
+	setmaxx_setlist_ensure_broad_genre($pdo);
+	setmaxx_setlist_ensure_favorites_table($pdo);
+	$sourceGenreStmt = $pdo->prepare("SELECT DISTINCT genre FROM setmaxx_songs WHERE user_id = ? AND genre IS NOT NULL AND genre <> '' ORDER BY genre ASC");
+	$sourceGenreStmt->execute([$userId]);
+	$sourceGenreOptions = array_map('strval', array_column($sourceGenreStmt->fetchAll(PDO::FETCH_ASSOC), 'genre'));
+	
+	$broadGenreStmt = $pdo->prepare("SELECT DISTINCT broad_genre FROM setmaxx_songs WHERE user_id = ? AND broad_genre IS NOT NULL AND broad_genre <> '' ORDER BY broad_genre ASC");
+	$broadGenreStmt->execute([$userId]);
+	$broadGenreOptions = array_map('strval', array_column($broadGenreStmt->fetchAll(PDO::FETCH_ASSOC), 'broad_genre'));
+	
+	$favoriteStmt = $pdo->prepare("SELECT id, name, sets_json, updated_at FROM setmaxx_favorite_setlists WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8");
+	$favoriteStmt->execute([$userId]);
+	$favoriteSetlists = $favoriteStmt->fetchAll(PDO::FETCH_ASSOC);
 }
 
 if ($tablesReady && is_post()) {
-    if (!csrf_verify($_POST['_csrf'] ?? null)) {
-        $errors[] = 'Your session expired. Refresh the page and try again.';
-    } else {
-        $action = (string)($_POST['action'] ?? 'generate');
-        if ($action === 'delete_favorite') {
-            $favoriteId = (int)($_POST['favorite_id'] ?? 0);
-            if ($favoriteId > 0) {
-                $delete = $pdo->prepare("DELETE FROM setmaxx_favorite_setlists WHERE id = ? AND user_id = ?");
-                $delete->execute([$favoriteId, $userId]);
-                $messages[] = $delete->rowCount() > 0 ? 'Favorite setlist deleted.' : 'That favorite setlist was not found.';
-                $favoriteStmt = $pdo->prepare("SELECT id, name, sets_json, updated_at FROM setmaxx_favorite_setlists WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8");
-                $favoriteStmt->execute([$userId]);
-                $favoriteSetlists = $favoriteStmt->fetchAll(PDO::FETCH_ASSOC);
-            }
-        } elseif ($action === 'save_favorite') {
-            if (!$isProUser) {
-                $errors[] = 'Saving favorite setlists is included with Pro.';
-            } else {
-            $name = mb_substr(trim((string)($_POST['favorite_name'] ?? '')), 0, 190);
-            if ($name === '') $name = 'Favorite setlist';
-            $payloadRaw = trim((string)($_POST['favorite_payload'] ?? ''));
-            $payload = json_decode($payloadRaw, true);
-            if (!is_array($payload) || empty($payload['sets']) || !is_array($payload['sets'])) {
-                $errors[] = 'Could not save that favorite. Generate a setlist first, then try again.';
-            } else {
-                $criteriaRaw = trim((string)($_POST['criteria_json'] ?? ''));
-                $criteria = json_decode($criteriaRaw, true);
-                $insert = $pdo->prepare("
+	if (!csrf_verify($_POST['_csrf'] ?? null)) {
+		$errors[] = 'Your session expired. Refresh the page and try again.';
+	} else {
+		$action = (string)($_POST['action'] ?? 'generate');
+		if ($action === 'delete_favorite') {
+			$favoriteId = (int)($_POST['favorite_id'] ?? 0);
+			if ($favoriteId > 0) {
+				$delete = $pdo->prepare("DELETE FROM setmaxx_favorite_setlists WHERE id = ? AND user_id = ?");
+				$delete->execute([$favoriteId, $userId]);
+				$messages[] = $delete->rowCount() > 0 ? 'Favorite setlist deleted.' : 'That favorite setlist was not found.';
+				$favoriteStmt = $pdo->prepare("SELECT id, name, sets_json, updated_at FROM setmaxx_favorite_setlists WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8");
+				$favoriteStmt->execute([$userId]);
+				$favoriteSetlists = $favoriteStmt->fetchAll(PDO::FETCH_ASSOC);
+			}
+		} elseif ($action === 'save_favorite') {
+			if (!$isProUser) {
+				$errors[] = 'Saving favorite setlists is included with Pro.';
+			} else {
+				$name = mb_substr(trim((string)($_POST['favorite_name'] ?? '')), 0, 190);
+				if ($name === '') $name = 'Favorite setlist';
+				$payloadRaw = trim((string)($_POST['favorite_payload'] ?? ''));
+				$payload = json_decode($payloadRaw, true);
+				if (!is_array($payload) || empty($payload['sets']) || !is_array($payload['sets'])) {
+					$errors[] = 'Could not save that favorite. Generate a setlist first, then try again.';
+				} else {
+					$criteriaRaw = trim((string)($_POST['criteria_json'] ?? ''));
+					$criteria = json_decode($criteriaRaw, true);
+					$insert = $pdo->prepare("
                     INSERT INTO setmaxx_favorite_setlists (user_id, name, criteria_json, sets_json)
                     VALUES (?, ?, ?, ?)
                 ");
-                $insert->execute([
-                    $userId,
-                    $name,
-                    is_array($criteria) ? json_encode($criteria) : null,
-                    json_encode($payload['sets']),
-                ]);
-                $messages[] = 'Saved "' . $name . '" to favorite setlists.';
-                $favoriteStmt = $pdo->prepare("SELECT id, name, sets_json, updated_at FROM setmaxx_favorite_setlists WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8");
-                $favoriteStmt->execute([$userId]);
-                $favoriteSetlists = $favoriteStmt->fetchAll(PDO::FETCH_ASSOC);
-            }
-            }
-        } else {
-        $where = ['user_id = ?'];
-        $params = [$userId];
-
-        $active = setmaxx_setlist_bool_filter($filters['active']);
-        if ($active === 0 || ($active === 1 && !$filters['include_inactive'])) {
-            $where[] = 'is_active = ?';
-            $params[] = $active;
-        }
-
-        $familyFriendly = setmaxx_setlist_bool_filter($filters['family_friendly']);
-        if ($familyFriendly !== null) {
-            $where[] = 'family_friendly = ?';
-            $params[] = $familyFriendly;
-        }
-
-        $prerecorded = setmaxx_setlist_bool_filter($filters['prerecorded']);
-        if ($prerecorded !== null) {
-            $where[] = 'is_prerecorded = ?';
-            $params[] = $prerecorded;
-        }
-
-        $difficultyValues = setmaxx_setlist_difficulty_values($filters['vocal_difficulty']);
-        if ($difficultyValues) {
-            $where[] = 'vocal_difficulty IN (' . implode(',', array_fill(0, count($difficultyValues), '?')) . ')';
-            $params = array_merge($params, $difficultyValues);
-        }
-
-        if ($filters['broad_genres']) {
-            $selectedBroadGenres = array_values(array_intersect($filters['broad_genres'], $broadGenreOptions));
-            if ($selectedBroadGenres) {
-                $where[] = 'broad_genre IN (' . implode(',', array_fill(0, count($selectedBroadGenres), '?')) . ')';
-                $params = array_merge($params, $selectedBroadGenres);
-            }
-        }
-
-        if ($filters['source_genres']) {
-            $selectedSourceGenres = array_values(array_intersect($filters['source_genres'], $sourceGenreOptions));
-            if ($selectedSourceGenres) {
-                $where[] = 'genre IN (' . implode(',', array_fill(0, count($selectedSourceGenres), '?')) . ')';
-                $params = array_merge($params, $selectedSourceGenres);
-            }
-        }
-
-        if ($filters['year_from'] !== '') {
-            $where[] = 'release_year >= ?';
-            $params[] = max(1800, (int)$filters['year_from']);
-        }
-
-        if ($filters['year_to'] !== '') {
-            $where[] = 'release_year <= ?';
-            $params[] = min((int)date('Y') + 1, (int)$filters['year_to']);
-        }
-
-        $songStmt = $pdo->prepare(
-            "SELECT id, title, artist, release_year, genre, broad_genre, track_length_seconds, opening_song,
+					$insert->execute([
+							$userId,
+							$name,
+							is_array($criteria) ? json_encode($criteria) : null,
+							json_encode($payload['sets']),
+					]);
+					$messages[] = 'Saved "' . $name . '" to favorite setlists.';
+					$favoriteStmt = $pdo->prepare("SELECT id, name, sets_json, updated_at FROM setmaxx_favorite_setlists WHERE user_id = ? ORDER BY updated_at DESC LIMIT 8");
+					$favoriteStmt->execute([$userId]);
+					$favoriteSetlists = $favoriteStmt->fetchAll(PDO::FETCH_ASSOC);
+				}
+			}
+		} else {
+			$where = ['user_id = ?'];
+			$params = [$userId];
+			
+			$active = setmaxx_setlist_bool_filter($filters['active']);
+			if ($active !== null) {
+				$where[] = 'is_active = ?';
+				$params[] = $active;
+			}
+			
+			$familyFriendly = setmaxx_setlist_bool_filter($filters['family_friendly']);
+			if ($familyFriendly !== null) {
+				$where[] = 'family_friendly = ?';
+				$params[] = $familyFriendly;
+			}
+			
+			$prerecorded = setmaxx_setlist_bool_filter($filters['prerecorded']);
+			if ($prerecorded !== null) {
+				$where[] = 'is_prerecorded = ?';
+				$params[] = $prerecorded;
+			}
+			
+			$difficultyValues = setmaxx_setlist_difficulty_values($filters['vocal_difficulty']);
+			if ($difficultyValues) {
+				$where[] = 'vocal_difficulty IN (' . implode(',', array_fill(0, count($difficultyValues), '?')) . ')';
+				$params = array_merge($params, $difficultyValues);
+			}
+			
+			if ($filters['broad_genres']) {
+				$selectedBroadGenres = array_values(array_intersect($filters['broad_genres'], $broadGenreOptions));
+				if ($selectedBroadGenres) {
+					$where[] = 'broad_genre IN (' . implode(',', array_fill(0, count($selectedBroadGenres), '?')) . ')';
+					$params = array_merge($params, $selectedBroadGenres);
+				}
+			}
+			
+			if ($filters['source_genres']) {
+				$selectedSourceGenres = array_values(array_intersect($filters['source_genres'], $sourceGenreOptions));
+				if ($selectedSourceGenres) {
+					$where[] = 'genre IN (' . implode(',', array_fill(0, count($selectedSourceGenres), '?')) . ')';
+					$params = array_merge($params, $selectedSourceGenres);
+				}
+			}
+			
+			if ($filters['year_from'] !== '') {
+				$where[] = 'release_year >= ?';
+				$params[] = max(1800, (int)$filters['year_from']);
+			}
+			
+			if ($filters['year_to'] !== '') {
+				$where[] = 'release_year <= ?';
+				$params[] = min((int)date('Y') + 1, (int)$filters['year_to']);
+			}
+			
+			$songStmt = $pdo->prepare(
+					"SELECT id, title, artist, release_year, genre, broad_genre, track_length_seconds, opening_song,
                     vocal_difficulty, song_key, tempo_bpm, family_friendly, is_active, performance_notes
              FROM setmaxx_songs
              WHERE " . implode(' AND ', $where) . "
              ORDER BY opening_song DESC, title ASC, artist ASC"
-        );
-        $songStmt->execute($params);
-        $songs = $songStmt->fetchAll(PDO::FETCH_ASSOC);
-        $matchingCount = count($songs);
-        $replacementSongOptions = $songs;
-
-        $planningSongs = [];
-        foreach ($songs as $song) {
-            if ((int)($song['track_length_seconds'] ?? 0) <= 0) {
-                $unknownLengthSongs[] = $song;
-            }
-            $planningSongs[] = $song;
-        }
-
-        if (!$planningSongs) {
-            $errors[] = 'No matching songs found for those criteria.';
-        } else {
-            $openers = array_values(array_filter($planningSongs, fn($song) => !empty($song['opening_song'])));
-            $pool = array_values(array_filter($planningSongs, fn($song) => empty($song['opening_song'])));
-            shuffle($openers);
-            shuffle($pool);
-            $targetSeconds = $filters['set_minutes'] * 60;
-
-            for ($setNumber = 1; $setNumber <= $filters['set_count']; $setNumber++) {
-                $generatedSets[$setNumber] = [
-                    'songs' => [],
-                    'seconds' => 0,
-                ];
-
-                if ($openers) {
-                    $song = array_shift($openers);
-                    $generatedSets[$setNumber]['songs'][] = $song;
-                    $generatedSets[$setNumber]['seconds'] += setmaxx_setlist_planning_seconds($song);
-                }
-            }
-
-            $pool = array_merge($pool, $openers);
-            foreach ($pool as $song) {
-                $seconds = setmaxx_setlist_planning_seconds($song);
-                $bestSet = null;
-                $bestGap = PHP_INT_MAX;
-
-                foreach ($generatedSets as $setNumber => $set) {
-                    $newTotal = $set['seconds'] + $seconds;
-                    $gap = abs($targetSeconds - $newTotal);
-                    if ($set['seconds'] < $targetSeconds && $gap < $bestGap) {
-                        $bestSet = $setNumber;
-                        $bestGap = $gap;
-                    }
-                }
-
-                if ($bestSet === null) {
-                    $unusedSongs[] = $song;
-                    continue;
-                }
-
-                $generatedSets[$bestSet]['songs'][] = $song;
-                $generatedSets[$bestSet]['seconds'] += $seconds;
-            }
-
-            foreach ($generatedSets as $setNumber => $set) {
-                $generatedSets[$setNumber]['songs'] = setmaxx_setlist_order_by_tempo($set['songs'], $filters['tempo_order']);
-            }
-        }
-        }
-    }
+					);
+			$songStmt->execute($params);
+			$songs = $songStmt->fetchAll(PDO::FETCH_ASSOC);
+			$matchingCount = count($songs);
+			$replacementSongOptions = $songs;
+			
+			$planningSongs = [];
+			foreach ($songs as $song) {
+				if ((int)($song['track_length_seconds'] ?? 0) <= 0) {
+					$unknownLengthSongs[] = $song;
+				}
+				$planningSongs[] = $song;
+			}
+			
+			if (!$planningSongs) {
+				$errors[] = 'No matching songs found for those criteria.';
+			} else {
+				$openers = array_values(array_filter($planningSongs, fn($song) => !empty($song['opening_song'])));
+				$pool = array_values(array_filter($planningSongs, fn($song) => empty($song['opening_song'])));
+				shuffle($openers);
+				shuffle($pool);
+				$targetSeconds = $filters['set_minutes'] * 60;
+				
+				for ($setNumber = 1; $setNumber <= $filters['set_count']; $setNumber++) {
+					$generatedSets[$setNumber] = [
+							'songs' => [],
+							'seconds' => 0,
+					];
+					
+					if ($openers) {
+						$song = array_shift($openers);
+						$generatedSets[$setNumber]['songs'][] = $song;
+						$generatedSets[$setNumber]['seconds'] += setmaxx_setlist_planning_seconds($song);
+					}
+				}
+				
+				$pool = array_merge($pool, $openers);
+				foreach ($pool as $song) {
+					$seconds = setmaxx_setlist_planning_seconds($song);
+					$bestSet = null;
+					$bestGap = PHP_INT_MAX;
+					
+					foreach ($generatedSets as $setNumber => $set) {
+						$newTotal = $set['seconds'] + $seconds;
+						$gap = abs($targetSeconds - $newTotal);
+						if ($set['seconds'] < $targetSeconds && $gap < $bestGap) {
+							$bestSet = $setNumber;
+							$bestGap = $gap;
+						}
+					}
+					
+					if ($bestSet === null) {
+						$unusedSongs[] = $song;
+						continue;
+					}
+					
+					$generatedSets[$bestSet]['songs'][] = $song;
+					$generatedSets[$bestSet]['seconds'] += $seconds;
+				}
+				
+				foreach ($generatedSets as $setNumber => $set) {
+					$generatedSets[$setNumber]['songs'] = setmaxx_setlist_order_by_tempo($set['songs'], $filters['tempo_order']);
+				}
+			}
+		}
+	}
 }
 
 setmaxx_page_head('Set Maxx | Setlist Generator');
@@ -379,10 +378,6 @@ setmaxx_page_head('Set Maxx | Setlist Generator');
                 <option value="no" <?= $filters['family_friendly'] === 'no' ? 'selected' : '' ?>>Not family friendly</option>
               </select>
             </div>
-            <label class="setmaxx-filter-check">
-              <input type="checkbox" name="include_inactive" value="1" <?= $filters['include_inactive'] ? 'checked' : '' ?>>
-              Include inactive
-            </label>
             <div class="setmaxx-field">
               <label for="set_count">Number of sets</label>
               <input class="setmaxx-input" id="set_count" name="set_count" type="number" min="1" max="6" value="<?= (int)$filters['set_count'] ?>">
@@ -622,7 +617,7 @@ setmaxx_page_head('Set Maxx | Setlist Generator');
         </div>
         <ul class="setmaxx-format-list">
           <li>Year from and year to limit songs by saved release year. Leave them blank to use all years.</li>
-          <li>Include inactive expands Active only to include both statuses. Inactive only still limits the pool to inactive songs.</li>
+          <li>Active songs controls whether inactive catalog songs are allowed into the generated set.</li>
           <li>Family friendly uses the family-friendly flag from the song catalog.</li>
           <li>Number of sets and minutes per set define the target show shape.</li>
           <li>Broad genres are your cleaned-up categories. Source genres are the imported or lookup genres.</li>
@@ -654,8 +649,6 @@ setmaxx_page_head('Set Maxx | Setlist Generator');
   <?php endif; ?>
 </main>
 <style>
-  .setmaxx-form-grid .setmaxx-filter-check { display:flex; align-items:center; gap:.55rem; min-height:44px; cursor:pointer; }
-  .setmaxx-filter-check input[type="checkbox"] { width:18px; height:18px; margin:0; flex:none; accent-color:#8c6bff; }
   .setmaxx-catalog-toolbar { display:flex; justify-content:space-between; gap:1rem; align-items:flex-start; flex-wrap:wrap; margin-bottom:1rem; }
   .setmaxx-generated-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:1rem; }
   .setmaxx-set-card { border:1px solid rgba(255,255,255,.08); border-radius:16px; background:rgba(255,255,255,.035); padding:1rem; }
